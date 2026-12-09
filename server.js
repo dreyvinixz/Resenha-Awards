@@ -1,10 +1,11 @@
 import { createServer } from 'node:http';
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, statSync, createReadStream } from 'node:fs';
 import { createBallotStore } from './storage.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nominationCategories } from './src/nominationCategories.js';
+import { finalCategories } from './src/finalBallot.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(root, '.env.local')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -15,14 +16,20 @@ const store = await createBallotStore({ databaseUrl: process.env.DATABASE_URL, d
 const digest = text => createHash('sha256').update(text).digest();
 const accessSeed = process.env.RESENHA_ACCESS_SEED || '';
 const generatedCodes = accessSeed ? Array.from({length:20}, (_, i) => createHmac('sha256', accessSeed).update(`resenha-voter-${i+1}`).digest('base64url').slice(0,24)) : [];
-const voterHashes = [...(process.env.RESENHA_VOTER_CODES || '').split(',').map(v => v.trim()).filter(Boolean), ...generatedCodes].map(digest);
 const adminHash = process.env.RESENHA_ADMIN_TOKEN ? digest(process.env.RESENHA_ADMIN_TOKEN) : null;
 const discord = {clientId:process.env.DISCORD_CLIENT_ID, clientSecret:process.env.DISCORD_CLIENT_SECRET, guildId:process.env.DISCORD_GUILD_ID, redirectUri:process.env.DISCORD_REDIRECT_URI};
 const sessionKey = discord.clientSecret ? digest(discord.clientSecret) : null;
 const sign = value => createHmac('sha256', sessionKey).update(value).digest('base64url');
 const cookie = req => Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split('=').map(decodeURIComponent)));
 function session(req) { try { const [payload,mac]=cookie(req).resenha_session.split('.'); if (!timingSafeEqual(Buffer.from(mac),Buffer.from(sign(payload)))) return null; const data=JSON.parse(Buffer.from(payload,'base64url')); return data.exp>Date.now()?data:null; } catch { return null; } }
-const setCookie=(res,name,value,age)=>res.appendHeader('Set-Cookie',`${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${process.env.RENDER?'; Secure':''}`);
+const setCookie=(res,name,value,age,cookiePath='/')=>res.appendHeader('Set-Cookie',`${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=${cookiePath}; Max-Age=${age}${process.env.RENDER?'; Secure':''}`);
+const votingCookieName = 'resenha_voting_code';
+const validVotingCode = code => typeof code === 'string' && /^[A-Za-z0-9_-]{24}$/.test(code);
+const votingHash = value => digest(value).toString('hex');
+function votingCodeCookie(req) {
+  try { return cookie(req)[votingCookieName]; } catch { return undefined; }
+}
+const discordDestination = value => value === '/votacao/' ? value : '/indicacoes/';
 const allowEdits = process.env.RESENHA_ALLOW_EDITS === 'true';
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4175);
@@ -37,17 +44,25 @@ const failedAttempts = new Map();
 const attemptWindowMs = 15 * 60 * 1000;
 function attemptAllowed(ip) { const entry = failedAttempts.get(ip); if (!entry) return true; if (Date.now() - entry.started > attemptWindowMs) { failedAttempts.delete(ip); return true; } return entry.count < 10; }
 function recordFailure(ip) { const entry = failedAttempts.get(ip); if (!entry || Date.now() - entry.started > attemptWindowMs) failedAttempts.set(ip, { started: Date.now(), count: 1 }); else entry.count++; }
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webm':'video/webm','.mp4':'video/mp4','.woff2':'font/woff2'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.svg':'image/svg+xml','.webm':'video/webm','.mp4':'video/mp4','.woff2':'font/woff2'};
 createServer(async (req,res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname==='/api/auth/discord') {
     if (!discord.clientId||!discord.clientSecret||!discord.guildId||!discord.redirectUri) return json(res,503,{error:'Login Discord não configurado.'});
-    const state=randomUUID(), payload=Buffer.from(JSON.stringify({state,exp:Date.now()+600000})).toString('base64url'); setCookie(res,'resenha_oauth',payload+'.'+sign(payload),600);
+    const state=randomUUID(), destination=discordDestination(url.searchParams.get('returnTo'));
+    const payload=Buffer.from(JSON.stringify({state,destination,exp:Date.now()+600000})).toString('base64url'); setCookie(res,'resenha_oauth',payload+'.'+sign(payload),600);
     const auth=new URL('https://discord.com/oauth2/authorize'); auth.search=new URLSearchParams({client_id:discord.clientId,redirect_uri:discord.redirectUri,response_type:'code',scope:'identify guilds.members.read',state}).toString(); res.writeHead(302,{Location:auth.toString(), 'Cache-Control':'no-store'}); return res.end();
   }
   if (url.pathname==='/api/auth/discord/callback' && req.method==='GET') {
-    try { const [payload,mac]=cookie(req).resenha_oauth.split('.'); if (!timingSafeEqual(Buffer.from(mac),Buffer.from(sign(payload)))||JSON.parse(Buffer.from(payload,'base64url')).state!==url.searchParams.get('state')) throw Error(); } catch { setCookie(res,'resenha_oauth','',0); res.writeHead(302,{Location:'/indicacoes/?login=erro'}); return res.end(); }
-    try { const tokenResponse=await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:discord.clientId,client_secret:discord.clientSecret,grant_type:'authorization_code',code:url.searchParams.get('code')||'',redirect_uri:discord.redirectUri})}); if(!tokenResponse.ok) throw Error(); const token=await tokenResponse.json(); const headers={Authorization:`Bearer ${token.access_token}`}; const [userResponse,memberResponse]=await Promise.all([fetch('https://discord.com/api/v10/users/@me',{headers}),fetch(`https://discord.com/api/v10/users/@me/guilds/${discord.guildId}/member`,{headers})]); if(!userResponse.ok||!memberResponse.ok) throw Error(); const user=await userResponse.json(); const payload=Buffer.from(JSON.stringify({id:user.id,name:user.global_name||user.username,exp:Date.now()+7*86400000})).toString('base64url'); setCookie(res,'resenha_session',payload+'.'+sign(payload),7*86400); setCookie(res,'resenha_oauth','',0); res.writeHead(302,{Location:'/indicacoes/','Cache-Control':'no-store'}); return res.end(); } catch {setCookie(res,'resenha_oauth','',0);res.writeHead(302,{Location:'/indicacoes/?login=nao-membro'});return res.end();}
+    let destination = '/indicacoes/';
+    try {
+      const [payload,mac]=cookie(req).resenha_oauth.split('.');
+      if (!timingSafeEqual(Buffer.from(mac),Buffer.from(sign(payload)))) throw Error();
+      const flow = JSON.parse(Buffer.from(payload,'base64url'));
+      destination = discordDestination(flow.destination);
+      if (flow.exp <= Date.now() || flow.state !== url.searchParams.get('state') || !url.searchParams.has('code')) throw Error();
+    } catch { setCookie(res,'resenha_oauth','',0); res.writeHead(302,{Location:destination+'?login=erro','Cache-Control':'no-store'}); return res.end(); }
+    try { const tokenResponse=await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:discord.clientId,client_secret:discord.clientSecret,grant_type:'authorization_code',code:url.searchParams.get('code')||'',redirect_uri:discord.redirectUri})}); if(!tokenResponse.ok) throw Error(); const token=await tokenResponse.json(); const headers={Authorization:`Bearer ${token.access_token}`}; const [userResponse,memberResponse]=await Promise.all([fetch('https://discord.com/api/v10/users/@me',{headers}),fetch(`https://discord.com/api/v10/users/@me/guilds/${discord.guildId}/member`,{headers})]); if(!userResponse.ok||!memberResponse.ok) throw Error(); const user=await userResponse.json(); const payload=Buffer.from(JSON.stringify({id:user.id,name:user.global_name||user.username,exp:Date.now()+7*86400000})).toString('base64url'); setCookie(res,'resenha_session',payload+'.'+sign(payload),7*86400); setCookie(res,'resenha_oauth','',0); res.writeHead(302,{Location:destination,'Cache-Control':'no-store'}); return res.end(); } catch {setCookie(res,'resenha_oauth','',0);res.writeHead(302,{Location:destination+'?login=nao-membro','Cache-Control':'no-store'});return res.end();}
   }
   if (url.pathname==='/api/auth/me'&&req.method==='GET') {const user=session(req);return user?json(res,200,{user:{id:user.id,name:user.name}}):json(res,401,{error:'Entre com o Discord.'});}
   if (url.pathname==='/api/auth/logout'&&req.method==='POST') {setCookie(res,'resenha_session','',0);return json(res,200,{ok:true});}
@@ -92,12 +107,75 @@ createServer(async (req,res) => {
       const voterHash=digest(member.id).toString('hex');
       try {if((await store.categoryStatus(voterHash)).includes(spec.name)){const updated=await store.updateCategory(voterHash,spec.name,JSON.stringify({category:spec.name,entries,discordName:member.name}),new Date().toISOString());return updated?json(res,200,{ok:true,updated:true}):json(res,409,{error:'Não foi possível atualizar.'});} const id=randomUUID(); const saved=await store.saveCategory({id,voterHash,category:spec.name,selections:JSON.stringify({category:spec.name,entries,discordName:member.name}),updatedAt:new Date().toISOString()}); if(!saved)return json(res,409,{error:'Você já enviou indicações nesta categoria.'});return json(res,200,{ok:true,id});} catch {return json(res,503,{error:'Não foi possível salvar as indicações.'});}
     }
-    if (req.method==='POST' && url.pathname==='/api/votacao') return json(res,403,{error:'A votação ainda não está aberta.'});
-    if (req.method==='GET' && ['/api/organizacao/votos','/api/organizacao/indicacoes','/api/organizacao/codigos'].includes(url.pathname)) {
+    if (url.pathname === '/api/votacao/acesso' && req.method === 'DELETE') {
+      setCookie(res,votingCookieName,'',0,'/api/votacao');
+      return json(res,200,{ok:true});
+    }
+    if (url.pathname === '/api/votacao/acesso' && req.method === 'POST') {
+      const attemptKey = `voting-code:${ip}`;
+      if (!attemptAllowed(attemptKey)) return json(res,429,{error:'Muitas tentativas. Aguarde e tente novamente.'});
+      let body;
+      try { body = await readJson(req,1024); } catch { return json(res,400,{error:'Informe um código válido.'}); }
+      const code = typeof body?.code === 'string' ? body.code.trim() : '';
+      try {
+        if (!validVotingCode(code) || !await store.findVoterByCode(votingHash(code))) {
+          recordFailure(attemptKey);
+          return json(res,401,{error:'Código inválido. Confira com a organização.'});
+        }
+        setCookie(res,votingCookieName,code,7*86400,'/api/votacao');
+        return json(res,200,{ok:true});
+      } catch { return json(res,503,{error:'Não foi possível validar o código. Tente novamente.'}); }
+    }
+    if (url.pathname === '/api/votacao' && ['GET', 'POST'].includes(req.method)) {
+      const code = votingCodeCookie(req);
+      const member = code === undefined ? session(req) : null;
+      let voterHash;
+      try {
+        voterHash = member ? votingHash(member.id) : validVotingCode(code) ? await store.findVoterByCode(votingHash(code)) : null;
+      } catch { return json(res,503,{error:'Não foi possível consultar seu acesso.'}); }
+      if (!voterHash) {
+        if (code !== undefined) setCookie(res,votingCookieName,'',0,'/api/votacao');
+        return json(res,401,{error:'Entre com o Discord ou com seu código da votação.'});
+      }
+      if (req.method === 'GET') {
+        try {
+          const saved = await store.getBallot(voterHash);
+          const ballot = saved && { choices:JSON.parse(saved.selections), updatedAt:saved.updated_at };
+          return json(res,200,{ name:member?.name ?? 'Acesso por código', ballot, allowEdits, byCode:!member });
+        } catch { return json(res,503,{error:'Não foi possível consultar sua ficha.'}); }
+      }
+      let body;
+      try { body = await readJson(req); } catch { return json(res,400,{error:'Ficha inválida.'}); }
+      const choices = body?.choices;
+      if (!choices || typeof choices !== 'object' || Array.isArray(choices) ||
+          Object.keys(choices).length !== finalCategories.length ||
+          !finalCategories.every(({name,options}) => Object.hasOwn(choices,name) && options.includes(choices[name]))) {
+        return json(res,400,{error:'Escolha um finalista válido em todas as categorias.'});
+      }
+      const updatedAt = new Date().toISOString();
+      try {
+        const saved = await store.save({id:randomUUID(), voterHash, selections:JSON.stringify(choices), updatedAt, allowEdits});
+        if (!saved) return json(res,409,{error:'Esta conta já enviou uma ficha.'});
+        return json(res,200,{ballot:{choices, updatedAt}});
+      } catch { return json(res,503,{error:'Não foi possível salvar sua ficha. Tente novamente.'}); }
+    }
+    const issueCode = req.method === 'POST' && url.pathname === '/api/organizacao/codigos';
+    if (issueCode || (req.method==='GET' && ['/api/organizacao/votos','/api/organizacao/indicacoes','/api/organizacao/codigos'].includes(url.pathname))) {
       if (!adminHash) return json(res,503,{error:'Área da organização não configurada.'});
       const token=req.headers.authorization?.replace(/^Bearer /i,'');
       if (!attemptAllowed(ip)) return json(res,429,{error:'Muitas tentativas. Aguarde e tente novamente.'});
       if (!authorize(token,[adminHash])) { recordFailure(ip); return json(res,401,{error:'Acesso inválido.'}); }
+      if (issueCode) {
+        let body;
+        try { body = await readJson(req,1024); } catch { return json(res,400,{error:'Informe o ID do membro.'}); }
+        const discordId = typeof body?.discordId === 'string' ? body.discordId.trim() : '';
+        if (!/^[1-9]\d{16,19}$/.test(discordId)) return json(res,400,{error:'Informe o ID numérico do usuário do Discord.'});
+        const code = randomBytes(18).toString('base64url');
+        try {
+          await store.setVotingCode(votingHash(discordId),votingHash(code));
+          return json(res,200,{code});
+        } catch { return json(res,503,{error:'Não foi possível gerar o código. Tente novamente.'}); }
+      }
       if (url.pathname === '/api/organizacao/codigos') return json(res,200,{codes:generatedCodes});
       if (url.pathname === '/api/organizacao/indicacoes') { try { const nominations=(await store.listNominations()).map(row=>({id:row.id,...JSON.parse(row.selections),updatedAt:row.updated_at})); return json(res,200,{nominations}); } catch { return json(res,503,{error:'Não foi possível carregar as indicações.'}); } }
       try { const ballots=(await store.list()).map(row=>({id:row.id,choices:JSON.parse(row.selections),updatedAt:row.updated_at})); return json(res,200,{ballots}); }

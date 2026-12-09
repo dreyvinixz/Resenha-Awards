@@ -17,7 +17,7 @@ export function Header() {
         <a href="#categorias">
           {"Categorias"}
         </a>
-        <a href="#indicados">
+        <a href="/indicacoes/">
           {"Indicações"}
         </a>
         <a href="/votacao/">

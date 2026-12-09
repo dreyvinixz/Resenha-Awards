@@ -10,11 +10,13 @@ npm run setup:local
 npm run dev
 ```
 
-`setup:local` cria `.env.local` com 20 códigos individuais aleatórios e uma chave da organização. Se o arquivo já existir, ele não é substituído. Abra esse arquivo localmente para consultar os códigos e entregue um código diferente a cada participante por um meio privado. A chave da organização é exclusiva dos organizadores. Não envie esse arquivo ao Git.
+`setup:local` cria `.env.local` com uma chave da organização e configurações de acesso local. Se o arquivo já existir, ele não é substituído. Mantenha a chave privada e o arquivo fora do Git.
 
 O comando `dev` inicia o servidor de desenvolvimento e a API. Abra o endereço informado pelo Vite. As indicações ficam em `/indicacoes/`, a ficha de votação em `/votacao/` e a consulta restrita em `/organizacao/`. Caso já exista um Vite aberto de uma versão anterior, encerre-o e inicie novamente para carregar a API e a configuração.
 
-O envio aceita um código por ficha e bloqueia duplicatas. Para permitir que um participante altere a própria ficha, defina `RESENHA_ALLOW_EDITS=true` em `.env.local` e reinicie o servidor. A área da organização mostra as fichas recebidas; a página pública não divulga os resultados. Apenas Jack do Ano tem concorrentes definidos: nas demais categorias a pessoa pode digitar uma indicação livre. Os campos não preenchidos são opcionais e aparecem como tal no cartão final.
+A votação final aceita login pelo Discord ou um código individual. Na área restrita em `/organizacao/`, use **Códigos da votação** para gerar o código pelo ID numérico de um membro e entregá-lo em particular. Os dois acessos abrem a mesma ficha. A emissão de um novo código para o mesmo ID invalida o anterior, preservando a ficha já gravada. O banco armazena somente os hashes do ID e do código para esse vínculo.
+
+Cada ficha tem uma escolha obrigatória em cada uma das 15 categorias. Para permitir que um participante altere a própria ficha, defina `RESENHA_ALLOW_EDITS=true` em `.env.local` e reinicie o servidor. A área restrita mostra a apuração por categoria e as fichas recebidas. A etapa de indicações usa o login do Discord.
 
 Os dados ficam em `data/votacao.sqlite`, ignorados pelo Git. Faça backup da pasta `data` enquanto o servidor estiver parado ou por um método compatível com SQLite. Não remova o banco ao atualizar a aplicação. Para definir outra localização, configure `RESENHA_DATA_DIR` antes de iniciar o servidor.
 
@@ -35,7 +37,7 @@ PixiJS compõe o cenário e os personagens de `assets/cenario1`; GSAP controla a
 
 O Blueprint `render.yaml` propõe um web service gratuito e um PostgreSQL gratuito na mesma região. No Render, `DATABASE_URL` é obrigatória; a aplicação não usa o arquivo SQLite local. O banco local permanece separado, sem migração automática.
 
-O Render gera `RESENHA_ACCESS_SEED` e `RESENHA_ADMIN_TOKEN` como segredos do serviço. A organização pode consultar a chave no painel do Render e entrar em `/organizacao/`; os 20 códigos individuais aparecem após selecionar “Mostrar códigos individuais”. Não compartilhe a chave da organização ou a semente. Mantenha os mesmos segredos entre deploys para preservar os códigos existentes.
+O Blueprint configura `RESENHA_ADMIN_TOKEN` como segredo do serviço. A organização usa essa chave em `/organizacao/` para emitir códigos e consultar fichas. Os códigos da votação final persistem no banco configurado em `DATABASE_URL`.
 
 O plano PostgreSQL gratuito expira após 30 dias e não inclui backup automático. Ele serve apenas para homologação: antes de usá-lo para fichas reais é preciso definir uma alternativa de armazenamento e backup. Consulte a documentação atual do Render para limites e custos.
 

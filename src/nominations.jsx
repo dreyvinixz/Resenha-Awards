@@ -1,19 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { categories, candidates, portraits } from './ballotData.js';
+import { loadImage, wrapText } from './canvasUtils.js';
 import '../styles.css';
 
 const logo = '/assets/Logo%20Neon%20RESENHA%20AWARDS.png';
 function Arrow({ back = false }) { return <svg className="form-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{back ? <><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></> : <><path d="M7 17 17 7"/><path d="M7 7h10v10"/></>}</svg>; }
 const candidateFor = value => portraits.find(person => person.name.toLocaleLowerCase('pt-BR') === value?.trim().toLocaleLowerCase('pt-BR'));
-function loadImage(src) { return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Falha ao carregar imagem'));img.src=src;}); }
-function wrapText(ctx, text, maxWidth, maxLines=2) {
-  const words=text.split(/\s+/), lines=[]; let line='';
-  for (const word of words) { const next=line ? `${line} ${word}` : word; if (ctx.measureText(next).width>maxWidth && line) { lines.push(line); line=word; } else line=next; }
-  if(line)lines.push(line);
-  if(lines.length>maxLines){lines.length=maxLines;let last=lines[maxLines-1];while(ctx.measureText(`${last}…`).width>maxWidth&&last.length)last=last.slice(0,-1);lines[maxLines-1]=`${last}…`;}
-  return lines;
-}
 async function createVoteCard(choices) {
   await document.fonts.ready;
   const usedPortraits = [...new Set(Object.values(choices).map(candidateFor).filter(Boolean))];

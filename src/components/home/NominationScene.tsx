@@ -15,21 +15,18 @@ export function NominationScene() {
       <div className="scene2-shade">
       </div>
       <div className="scene2-copy">
-        <span className="scene2-kicker">
-          {"// A PRÓXIMA HISTÓRIA COMEÇA COM VOCÊ"}
-        </span>
         <h2 id="nomination-title">
-          {"QUEM MERECE"}
+          {"VOTAÇÃO"}
           <br />
           <em>
-            {"UMA INDICAÇÃO?"}
+            {"FINAL"}
           </em>
         </h2>
         <p>
-          {"Acontecimento, meme ou figura lendária: chegou a hora de registrar sua indicação."}
+          {"Escolha seus favoritos nas 15 categorias do Resenha Awards."}
         </p>
-        <a className="scene2-link" href="/indicacoes/">
-          {"FAZER INDICAÇÃO "}
+        <a className="scene2-link" href="/votacao/">
+          {"VOTAR AGORA "}
           <span aria-hidden="true">
             {/* @license lucide-static v1.78.0 - ISC */}
             <svg className="ui-icon lucide lucide-arrow-up-right" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -38,9 +35,6 @@ export function NominationScene() {
             </svg>
           </span>
         </a>
-        <small>
-          {"INDIQUE ATÉ QUATRO PESSOAS EM JACK DO ANO"}
-        </small>
       </div>
       <span className="scene2-id">
         {"RESENHA AWARDS // 2026"}
