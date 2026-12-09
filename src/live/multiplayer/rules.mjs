@@ -1,3 +1,4 @@
+import { awardMarks } from '../ceremony/catalog.mjs'
 import { nearMark, screenItems } from '../show/catalog.mjs'
 
 /** @typedef {[number, number, number]} Position */
@@ -46,7 +47,13 @@ export function floorHeight(x, z) {
 
 /** @param {number} x @param {number} z @param {number} height @param {readonly {position: readonly number[]}[]} seats */
 export function walkable(x, z, height, seats, privileged = false) {
-  if (!privileged && nearMark(x, z)) return false
+  return canTraverse(x, z, height, seats, privileged, false)
+}
+
+export function canTraverse(x, z, height, seats, privileged = false, rehearsal = false) {
+  if (rehearsal && height < .95 && floorHeight(x, z) >= .95 && !privileged) return false
+  if (!privileged && (!rehearsal || height < .95) && nearMark(x, z)) return false
+  if (rehearsal && Math.hypot(x - awardMarks.stand.x, z - awardMarks.stand.z) < .44) return false
   if (Math.abs(x) > room.halfWidth - 0.66 || z < -13.15 || z > room.rear - 0.65) return false
   if (Math.abs(floorHeight(x, z) - height) > 0.25) return false
   if (Math.abs(x) > 7.1 && z < -11.2 && z > -13.15) return false
@@ -54,7 +61,7 @@ export function walkable(x, z, height, seats, privileged = false) {
 }
 
 /** @param {Position} position @param {{forward:number, strafe:number, yaw:number}} input @param {number} dt @param {readonly {position: readonly number[]}[]} seats */
-export function move(position, { forward, strafe, yaw }, dt, seats, privileged = false) {
+export function move(position, { forward, strafe, yaw }, dt, seats, privileged = false, rehearsal = false) {
   if ((!forward && !strafe) || dt <= 0) return false
   const steps = Math.ceil(dt * 90)
   const distance = dt * playerSpeed / (Math.hypot(forward, strafe) * steps)
@@ -62,11 +69,11 @@ export function move(position, { forward, strafe, yaw }, dt, seats, privileged =
   const dz = (-strafe * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
   const [oldX, , oldZ] = position
   for (let i = 0; i < steps; i++) {
-    if (walkable(position[0] + dx, position[2], position[1], seats, privileged)) {
+    if (canTraverse(position[0] + dx, position[2], position[1], seats, privileged, rehearsal)) {
       position[0] += dx
       position[1] = floorHeight(position[0], position[2])
     }
-    if (walkable(position[0], position[2] + dz, position[1], seats, privileged)) {
+    if (canTraverse(position[0], position[2] + dz, position[1], seats, privileged, rehearsal)) {
       position[2] += dz
       position[1] = floorHeight(position[0], position[2])
     }

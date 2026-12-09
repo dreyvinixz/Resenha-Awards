@@ -1,5 +1,6 @@
 import type { LightingCue } from '../lighting/LightingState'
 import type { Slide } from '../configuration'
+import type { Ceremony, CeremonyCommand, CeremonyPreview } from '../ceremony/model'
 import type { ShowCue } from './cues.mjs'
 import { assets, channels, shots, specialEffects } from './catalog.mjs'
 
@@ -22,6 +23,7 @@ export interface Program {
   intensity: number; speed: number; motionAt: number; motionSeconds: number
   camera: CameraShot & { previous: CameraShot | null }
   media: Record<Channel, Track>; effects: ShowEvent[]
+  ceremony?: Ceremony | null
 }
 export type Draft = Omit<ShowCue, 'id' | 'name' | 'duration'>
 export interface DeskState {
@@ -29,8 +31,10 @@ export interface DeskState {
   requests: { id: string; presenter: string; name: string; at: number }[]
   audit: { id: string; at: number; actor: string; action: string; result: string }[]
   program: Program; pending: Program | null
+  ceremony: CeremonyPreview | null
 }
 export type DeskAction =
+  | ({ action: 'ceremony' } & CeremonyCommand)
   | { action: 'take'; cueId: string; draft?: Draft }
   | { action: 'next' | 'stop' }
   | { action: 'auto'; enabled: boolean }

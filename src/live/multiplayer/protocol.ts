@@ -7,7 +7,7 @@ import type { characters, clips, reactions } from '../characters/catalog.mjs'
 export type CharacterId = keyof typeof characters
 export type ClipId = keyof typeof clips
 export type ReactionId = keyof typeof reactions
-export interface ActorAnimation { clip: ClipId; at: number; speed: number; until?: number; phase?: number; reaction?: ReactionId; seat?: string }
+export interface ActorAnimation { clip: ClipId; at: number; speed: number; until?: number; phase?: number; reaction?: ReactionId; seat?: string; collective?: boolean }
 
 export type Role = 'Participant' | 'Presenter' | 'Director'
 export interface Person {
@@ -67,6 +67,7 @@ export interface ClientEvents {
   'room:input': (input: [number, number, number, number]) => void
   'room:character': (id: CharacterId, ack: (result: Ack) => void) => void
   'room:react': (reaction: ReactionId, ack: (result: Ack) => void) => void
+  'ceremony:answer': (enabled: boolean, ack: (result: Ack) => void) => void
   'room:speak': (enabled: boolean, ack: (result: Ack) => void) => void
   'room:seat': (request: { action: 'sit' | 'stand'; id?: string }, ack: (result: Ack) => void) => void
   'room:show': (request: SharedCommand, ack: (result: Ack) => void) => void

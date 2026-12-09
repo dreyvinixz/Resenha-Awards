@@ -4,7 +4,7 @@ import { liveStore, type Seat } from '../state'
 import { actor } from './actor'
 import { showStore } from '../show/showState'
 import { type AvatarPose, poseAt, type TimedPose } from './interpolation'
-import { floorHeight, liveSocketPath, move, scheduleTicks, walkable, wrapAngle } from './rules.mjs'
+import { floorHeight, liveSocketPath, move, scheduleTicks, canTraverse, wrapAngle } from './rules.mjs'
 import type { Ack, ActorAnimation, CharacterId, ClientEvents, Frame, ReactionId, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
 
 type Status = 'connecting' | 'online' | 'reconnecting' | 'auth' | 'full' | 'closed'
@@ -54,7 +54,20 @@ export function roomTime() {
 const blankSeat = (seats: readonly Seat[], id: string | null) => id ? seats.find(seat => seat.id === id) ?? null : null
 const status = () => connectionStore.getState().status
 export const canWalk = () => status() === 'online'
-export const canPresent = () => ['Presenter', 'Director'].includes(connectionStore.getState().role ?? '')
+export const inRehearsal = () => Boolean(showStore.getState().program?.ceremony)
+export function canPresent() {
+  const { self, role } = connectionStore.getState()
+  const state = showStore.getState().program?.ceremony
+  if (!state) return role === 'Presenter' || role === 'Director'
+  return role === 'Director' || (role === 'Presenter' && state.entry && self !== null && state.presenters.includes(self))
+    || (self !== null && state.winner?.actorId === self && state.winner.invite === 'accepted'
+      && ['reveal', 'invitation', 'trophy', 'speech'].includes(state.phase))
+}
+export function inHandoff(now: number) {
+  const trophy = showStore.getState().program?.ceremony?.trophy
+  const self = connectionStore.getState().self
+  return Boolean(trophy?.status === 'winner' && (trophy.id === self || trophy.from === self) && now - trophy.at < 900)
+}
 
 function snap(position: readonly [number, number, number], yaw: number) {
   actor.position[0] = position[0]
@@ -148,7 +161,7 @@ function acceptFrame(frame: Frame, forced = false) {
       const last = sent.get(seq)
       const age = Math.max(0, Math.min((roomTime() - frame.at) / 1000, 0.17))
       if (last && (last.forward === input.forward && last.strafe === input.strafe)) {
-        move(predicted, last, age, liveStore.getState().seats, canPresent())
+        move(predicted, last, age, liveStore.getState().seats, canPresent(), inRehearsal())
       }
       correction = predicted
     } else if (remoteIds.has(id)) {
@@ -313,7 +326,7 @@ export function correctPosition(delta: number) {
     const weight = 1 - Math.exp(-delta * 7)
     const nx = position[0] + (x - position[0]) * weight
     const nz = position[2] + (z - position[2]) * weight
-    if (walkable(nx, nz, position[1], liveStore.getState().seats, canPresent())) {
+    if (canTraverse(nx, nz, position[1], liveStore.getState().seats, canPresent(), inRehearsal())) {
       position[0] = nx
       position[1] = floorHeight(nx, nz)
       position[2] = nz
@@ -345,6 +358,10 @@ function actionResult(error: Error | null, result?: Ack) {
   if (error || !result?.ok) connectionStore.setState({
     message: !error && result && !result.ok ? (messages[result.code] ?? 'A ação não está disponível.') : 'A sala não respondeu.',
   })
+}
+
+export function answerCeremonyInvite(enabled: boolean) {
+  if (canWalk()) socket?.timeout(2200).emit('ceremony:answer', enabled, actionResult)
 }
 
 export function selectCharacter(id: CharacterId) {

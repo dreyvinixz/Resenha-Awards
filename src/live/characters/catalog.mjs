@@ -3,6 +3,7 @@ export const clips = /** @type {const} */ ({
   Idle: 2400, Walk: 760, Turn: 360, SitDown: 620, SeatedIdle: 2600, StandUp: 880,
   Clap: 2200, Wave: 1700, Speaking: 2800, Celebrate: 2000,
   SeatedClap: 2200, SeatedWave: 1700, SeatedCelebrate: 2000,
+  TrophyOffer: 950, TrophyReceive: 950, Photo: 2100,
 })
 export const reactions = /** @type {const} */ ({
   clap: { label: 'Aplaudir', standing: 'Clap', seated: 'SeatedClap', duration: clips.Clap },

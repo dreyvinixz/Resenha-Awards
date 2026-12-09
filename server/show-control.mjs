@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { newCeremony } from './ceremony.mjs'
+import { ceremonyCueIds, phaseLabels } from '../src/live/ceremony/catalog.mjs'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
 import { cueMap, showCues } from '../src/live/show/cues.mjs'
 import { mediaPosition } from '../src/live/show/timing.mjs'
@@ -78,6 +80,29 @@ function cueProgram(program, cue, at) {
   }
 }
 
+const musicFor = { opening: 'ceremonyOpening', nominees: 'ceremonyNominees', suspense: 'ceremonySuspense',
+  reveal: 'ceremonyReveal', closing: 'ceremonyClosing' }
+
+function ceremonyProgram(program, state, at) {
+  const phase = state.phase
+  const base = cueMap.get(ceremonyCueIds[phase])
+  const music = musicFor[phase]
+  const tracks = music ? { music } : { ambience: 'ceremonyRoom' }
+  if (phase === 'opening') tracks.video = 'silent'
+  const cues = {
+    ...base, id: 'ceremony-' + phase, name: phaseLabels[phase], tracks, duration: undefined,
+    camera: phase === 'trophy' || phase === 'speech' ? 'award' : base.camera,
+    effect: phase === 'reveal' ? 'confetti' : base.effect,
+  }
+  const next = cueProgram(program, cues, at)
+  if (phase === 'reveal') {
+    next.effects = effect(next, 'gold', effectDurations.gold, at)
+    next.media.sfx = track('sfx', 'ceremonyApplause', at, program.media.sfx)
+    next.media.music.loop = false
+  }
+  return next
+}
+
 function transport(program, command, at) {
   const { channel, op: action, value } = command
   if (!channels.includes(channel)) return
@@ -102,7 +127,9 @@ function transport(program, command, at) {
   return { ...program, media: { ...program.media, [channel]: next } }
 }
 
-export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date.now, lead = leadMs }) {
+export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
+  const ceremony = newCeremony()
+  let pausedTracks = []
   let program = initial(clock())
   let pending = null
   let tasks = null
@@ -116,8 +143,10 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
   const seen = new Map()
 
   const nextCue = () => cueMap.get(queue[queue.indexOf(program.scene.id) + 1])
-  const desk = () => ({ revision, auto, queue, requests, audit, program, pending })
-  const audience = () => ({ program, pending, preload: nextCue()?.id ?? null })
+  const desk = () => ({ revision, auto, queue, requests, audit, program, pending, ceremony: ceremony.desk(program.ceremony) })
+  const publicPending = () => pending?.ceremony?.winner?.revealAt > clock() ? null : pending
+  const preload = () => program.ceremony ? (program.ceremony.phase === 'reception' ? 'opening' : null) : nextCue()?.id ?? null
+  const audience = () => ({ program, pending: publicPending(), preload: preload() })
   const publishDesk = () => onDesk(desk())
 
   function log(actor, action, result, at = clock(), id = randomUUID()) {
@@ -126,7 +155,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
 
   function planAuto() {
     clearTimeout(autoTimer)
-    if (!auto || pending) return
+    if (!auto || pending || program.ceremony) return
     const next = nextCue()
     const duration = program.scene.duration
     if (!next) { auto = false; return }
@@ -145,7 +174,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     }
     program = pending
     pending = null
-    onProgram(program, nextCue()?.id ?? null)
+    onProgram(program, preload())
     planAuto()
     publishDesk()
   }
@@ -154,7 +183,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     revision++
     pending = { ...next, version: ++programRevision, eventId: randomUUID(), issuedAt, startsAt: at, transition }
     log(actor, action, 'OK', issuedAt, pending.eventId)
-    onScheduled(pending)
+    if (publicPending()) onScheduled(pending)
     if (at <= clock()) commit()
     else {
       tasks = setTimeout(commit, at - clock())
@@ -182,7 +211,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     return null
   }
 
-  const methods = new Set(['take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
+  const methods = new Set(['ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
   function command(actor, request) {
     const action = methods.has(request?.action) ? request.action : null
     if (actor?.role !== 'Director') return reject(actor, action ?? 'comando', 'FORBIDDEN')
@@ -192,6 +221,17 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     seen.set(identity, true)
     if (seen.size > 512) seen.delete(seen.keys().next().value)
     if (request.revision !== revision) return reject(actor, action, 'STALE')
+
+    if (action === 'ceremony' || action === 'approve' && program.ceremony) {
+      if (action === 'approve' && !requests.some(item => item.id === request.requestId)) return reject(actor, action, 'BAD_SHOW')
+      const next = ceremonyCommand(actor, action === 'approve' ? { op: 'advance' } : request)
+      if (!next && action === 'approve') {
+        requests = requests.filter(item => item.id !== request.requestId)
+        publishDesk()
+      }
+      return next
+    }
+    if (program.ceremony && ['take', 'next', 'auto', 'order'].includes(action)) return reject(actor, action, 'CEREMONY_STATE')
 
     if (action === 'order') {
       if (!Array.isArray(request.order) || request.order.length !== showCues.length
@@ -217,6 +257,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
       pending = null
       auto = false
       const now = clock()
+      if (program.ceremony && !program.ceremony.pausedAt) return ceremonyCommand(actor, { op: 'pause' })
       const media = Object.fromEntries(channels.map(channel => {
         const state = program.media[channel]
         return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false, fadeMs: 220 }]
@@ -260,6 +301,50 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     return null
   }
 
+  function ceremonyCommand(actor, request) {
+    if (pending && request.op !== 'pause') return reject(actor, 'cerimônia', 'BUSY')
+    const now = clock()
+    const at = request.op === 'pause' || request.op === 'resume' || request.op === 'cast' ? now : now + lead
+    const outcome = ceremony.command(program.ceremony, request, at, actorById)
+    const label = 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
+    if (typeof outcome === 'string') return reject(actor, label, outcome)
+    if (outcome.deskOnly) return deskUpdate(actor, label)
+    clearTimeout(tasks)
+    clearTimeout(autoTimer)
+    if (outcome.scene || outcome.pause) auto = false
+    let next = outcome.scene ? ceremonyProgram(program, outcome.state, at) : { ...program }
+    if (outcome.pause) {
+      pausedTracks = channels.filter(channel => program.media[channel].playing)
+      next.media = Object.fromEntries(channels.map(channel => {
+        const state = program.media[channel]
+        return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false }]
+      }))
+      next.effects = []
+    } else if (outcome.resume !== undefined) {
+      next.screenAt += outcome.resume
+      next.camera = { ...next.camera, startedAt: next.camera.startedAt + outcome.resume,
+        previous: next.camera.previous ? { ...next.camera.previous, startedAt: next.camera.previous.startedAt + outcome.resume } : null }
+      next.scene = { ...next.scene, startedAt: next.scene.startedAt + outcome.resume }
+      next.media = Object.fromEntries(channels.map(channel => [channel, { ...program.media[channel],
+        at: now, playing: pausedTracks.includes(channel) && Boolean(program.media[channel].asset) }]))
+      pausedTracks = []
+    }
+    if (outcome.screen) { next.screenAt = at; next.screenTransition = fade('dissolve', 420) }
+    if (outcome.applause) next.media = { ...next.media, sfx: track('sfx', 'ceremonyApplause', at, next.media.sfx) }
+    const transition = outcome.scene ? next.screenTransition : fade('cut', 0)
+    schedule({ ...next, ceremony: outcome.state }, actor, label, now, at, transition)
+    return null
+  }
+
+  function respondToWinner(actor, answer) {
+    if (pending) return 'BUSY'
+    const state = ceremony.respond(program.ceremony, actor, answer)
+    if (typeof state === 'string') return state
+    const now = clock()
+    schedule({ ...program, ceremony: state }, actor, 'Responder convocação', now, now, fade('cut', 0))
+    return null
+  }
+
   // Existing auditorium controls share the same authority and commit path.
   function legacy(actor, request) {
     if (actor?.role !== 'Director') return reject(actor, 'ajuste do auditório', 'FORBIDDEN')
@@ -290,5 +375,6 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     return deskUpdate(actor, 'solicitar avanço')
   }
 
-  return { desk, audience, command, legacy, requestNext, reject }
+  return { desk, audience, command, legacy, requestNext, reject, respondToWinner,
+    ceremonyState: () => program.ceremony }
 }

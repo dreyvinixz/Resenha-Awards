@@ -1,5 +1,7 @@
 import { clips, characters, defaultCharacter, reactionCooldown, reactions, isCharacter, isPresenterAvatar, presenterAvatars } from '../src/live/characters/catalog.mjs'
-import { nearMark } from '../src/live/show/catalog.mjs'
+import { awardMarks, nearAwardMark } from '../src/live/ceremony/catalog.mjs'
+import { marks as presenterMarks, nearMark } from '../src/live/show/catalog.mjs'
+const awardMarksList = [awardMarks.host, awardMarks.winner]
 import { wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
 export function characterAccess(env, allowDemo) {
@@ -22,15 +24,37 @@ export function characterAccess(env, allowDemo) {
 
 export const newAnimation = (at, clip = 'Idle', speed = 1, options) => ({ clip, at, speed, ...options })
 
+export function ceremonyMotion(p, state, now, publish) {
+  p.directedGesture = !state?.pausedAt && state?.gesture?.id === p.id && p.socket && !p.seatId && !p.moving
+    && (state.entry && state.presenters.includes(p.id) || state.winner?.actorId === p.id && state.winner.invite === 'accepted')
+    && [...awardMarksList, ...presenterMarks].some(mark => nearAwardMark(p.position, mark, .85)) ? state.gesture : null
+  if (!state || state.pausedAt || !p.socket || p.moving || p.animation.seat && p.animation.until > now) return
+  const trophy = state.trophy
+  const transferring = trophy.status === 'winner' && (trophy.id === p.id || trophy.from === p.id) && now < trophy.at + clips.TrophyReceive
+  if (transferring && trophy.at !== p.lastHandoff) {
+    p.lastHandoff = trophy.at
+    p.animation = newAnimation(trophy.at, trophy.id === p.id ? 'TrophyReceive' : 'TrophyOffer', 1, { until: trophy.at + clips.TrophyReceive })
+    return publish(p)
+  }
+  const applause = state.collective
+  if (applause && now < applause.until && p.lastCollective !== applause.at && !p.directedGesture && !p.speaking && !p.animation.reaction) {
+    p.lastCollective = applause.at
+    p.animation = newAnimation(applause.at, p.seatId ? 'SeatedClap' : 'Clap', 1, {
+      until: applause.until, reaction: 'clap', collective: true,
+    })
+    publish(p)
+  }
+}
+
 export function updateAnimation(p, now, priorYaw, publish) {
   const current = p.animation
-  if (current.until > now && (current.seat || (current.reaction && !p.moving) || (current.clip === 'Turn' && !p.moving))) return
+  if (current.until > now && (current.seat || current.clip === 'TrophyOffer' || current.clip === 'TrophyReceive' || (current.reaction && !p.moving) || (current.clip === 'Turn' && !p.moving))) return
   const [x, y, z] = p.position
   if (!p.socket || p.moving || p.seatId || y < 1 || !nearMark(x, z, 1.45)) p.speaking = false
-  const clip = p.seatId ? 'SeatedIdle' : p.moving ? 'Walk' : p.speaking ? 'Speaking'
+  const clip = p.seatId ? 'SeatedIdle' : p.moving ? 'Walk' : p.directedGesture ? p.directedGesture.clip : p.speaking ? 'Speaking'
     : p.socket && Math.abs(wrapAngle(p.yaw - priorYaw)) > 0.12 ? 'Turn' : 'Idle'
   if (current.clip !== clip || current.until <= now) {
-    p.animation = newAnimation(now, clip, clip === 'Walk' ? 1.08 : 1, clip === 'Turn' ? { until: now + clips.Turn } : undefined)
+    p.animation = newAnimation(p.directedGesture?.clip === clip ? p.directedGesture.at : now, clip, clip === 'Walk' ? 1.08 : 1, clip === 'Turn' ? { until: now + clips.Turn } : undefined)
     publish(p)
   }
 }
@@ -38,7 +62,7 @@ export function updateAnimation(p, now, priorYaw, publish) {
 export function react(p, key, now) {
   if (typeof key !== 'string' || !Object.hasOwn(reactions, key)) return 'BAD_REACTION'
   if (now < p.nextReaction) return 'TOO_FAST'
-  if (p.moving || p.animation.seat && p.animation.until > now || p.speaking) return 'BUSY'
+  if (p.moving || (p.animation.seat || ['TrophyOffer', 'TrophyReceive'].includes(p.animation.clip)) && p.animation.until > now || p.speaking) return 'BUSY'
   const item = reactions[key]
   p.nextReaction = now + reactionCooldown
   p.animation = newAnimation(now, p.seatId ? item.seated : item.standing, 1, { reaction: key, until: now + item.duration })

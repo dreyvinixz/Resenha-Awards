@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import test from 'node:test'
+import { ceremonyMotion, newAnimation } from './live-characters.mjs'
+import { createShowControl } from './show-control.mjs'
+import { stageAccess } from './ceremony.mjs'
+import { awardCategories, awardMarks } from '../src/live/ceremony/catalog.mjs'
+import { canTraverse, createSeats } from '../src/live/multiplayer/rules.mjs'
+import { discordCookie, eventually, startServer, testDirector, testParticipant, testPresenter, trackedClient } from '../scripts/live/harness.mjs'
+
+const director = { role: 'Director', key: 'director', name: 'Direção' }
+const mark = m => [m.x, m.y, m.z]
+const position = (id, role, location) => ({ id, role, name: id, socket: id, position: mark(location), seatId: null, moving: false })
+function suite(lead = 0) {
+  let now = 1_300_000
+  const host = position('host', 'Presenter', awardMarks.host)
+  const winner = position('winner', 'Participant', awardMarks.winner)
+  const presenter2 = position('second', 'Presenter', awardMarks.host)
+  const identities = new Map([host, winner, presenter2].map(actor => [actor.id, actor]))
+  const scheduled = []
+  const show = createShowControl({ lead, clock: () => now, actorById: id => identities.get(id),
+    onProgram: () => {}, onScheduled: value => scheduled.push(value), onDesk: () => {} })
+  const post = (op, data = {}, who = director) => show.command(who,
+    { action: 'ceremony', op, revision: show.desk().revision, id: randomUUID(), ...data })
+  const state = () => show.audience().program.ceremony
+  const go = () => { assert.equal(post('advance'), null) }
+  const setup = () => { assert.equal(post('start'), null); go(); go(); go() }
+  return { show, host, winner, presenter2, post, state, setup, go, scheduled, changeClock: value => { now += value } }
+}
+
+test('runs all 15 finalist categories in order through manual TAKE, from reception to closing', () => {
+  const c = suite()
+  c.setup()
+  assert.equal(c.state().phase, 'category')
+  assert.equal(awardCategories.length, 15)
+  const presented = []
+  for (let i = 0; i < awardCategories.length; i++) {
+    assert.equal(c.state().category, i)
+    for (const phase of ['nominees', 'suspense', 'reveal', 'invitation', 'trophy', 'speech', 'return', 'intermission']) {
+      c.go()
+      assert.equal(c.state().phase, phase)
+      if (phase === 'suspense') assert.equal(c.state().winner, null)
+      if (phase === 'reveal') presented.push(awardCategories[i].nominees[c.state().winner.nominee].name)
+    }
+    c.go()
+  }
+  assert.equal(presented.length, 15)
+  assert.equal(c.state().phase, 'closing')
+  assert.equal(c.post('advance'), 'CEREMONY_STATE')
+  assert.equal(c.post('finish'), null)
+  assert.equal(c.state(), null)
+})
+
+test('private casting, stage rights, pause and restart protect the reveal and category flow', () => {
+  const c = suite()
+  c.setup()
+  assert.equal(c.post('advance', {}, c.winner), 'FORBIDDEN')
+  assert.equal(c.post('presenter', { slot: 0, actorId: c.winner.id }), 'BAD_CAST')
+  assert.equal(c.post('presenter', { slot: 0, actorId: c.host.id }), null)
+  assert.equal(c.post('cast', { category: 0, nominee: 2, actorId: c.winner.id }), null)
+  assert.equal(c.state().winner, null)
+  assert.equal(JSON.stringify(c.scheduled).includes('"actorId":"winner"'), false)
+  assert.equal(c.show.desk().ceremony.cast.actorId, c.winner.id)
+  assert.equal(stageAccess(c.state(), c.winner).privileged, false)
+  assert.equal(canTraverse(0, -6.35, .84, createSeats(), false, true), false)
+  assert.equal(canTraverse(0, -6.35, .84, createSeats(), true, true), true)
+  c.go()
+  assert.equal(c.post('cards', { card: 2, ms: 2199, order: [3, 1, 2, 0] }), null)
+  assert.deepEqual(c.state().cardOrder, [3, 1, 2, 0])
+  assert.equal(c.post('cards', { card: 2, ms: 2199, order: [3, 1, 2, 2] }), 'BAD_CEREMONY')
+  const before = c.show.audience().program.screenAt
+  assert.equal(c.post('pause'), null)
+  assert.equal(c.post('advance'), 'CEREMONY_STATE')
+  c.changeClock(8000)
+  assert.equal(c.post('resume'), null)
+  assert.equal(c.show.audience().program.screenAt, before + 8000)
+  c.go(); c.go()
+  assert.equal(c.state().winner.nominee, 2)
+  assert.equal(c.show.audience().program.cue.preset, 'winner')
+  assert.deepEqual(c.show.audience().program.effects.map(effect => effect.kind), ['confetti', 'gold'])
+  assert.equal(c.post('repeat'), 'CEREMONY_STATE')
+  assert.equal(c.show.respondToWinner(c.host, true), 'FORBIDDEN')
+  assert.equal(c.show.respondToWinner(c.winner, false), null)
+  assert.equal(stageAccess(c.state(), c.winner).privileged, false)
+})
+
+test('records one trophy handoff, validates positions, and recovers an unavailable presenter', () => {
+  const c = suite()
+  c.setup()
+  c.post('presenter', { slot: 0, actorId: c.host.id })
+  c.post('cast', { category: 0, nominee: 0, actorId: c.winner.id })
+  c.go(); c.go(); c.go(); c.go()
+  assert.equal(c.show.respondToWinner(c.winner, true), null)
+  assert.equal(stageAccess(c.state(), c.winner).privileged, true)
+  c.go()
+  assert.equal(c.post('transfer'), 'CEREMONY_STATE')
+  assert.equal(c.post('advance'), 'AWARD_PENDING')
+  assert.equal(c.post('pickup'), null)
+  assert.equal(c.post('pickup'), 'CEREMONY_STATE')
+  c.host.socket = null
+  assert.equal(c.post('transfer'), 'AWARD_POSITION')
+  assert.equal(c.post('presenter', { slot: 0, actorId: c.presenter2.id }), null)
+  assert.equal(c.state().trophy.status, 'stage')
+  assert.equal(c.post('pickup'), null)
+  c.winner.position[0] += 3
+  assert.equal(c.post('transfer'), 'AWARD_POSITION')
+  c.winner.position = mark(awardMarks.winner)
+  assert.equal(c.post('transfer'), null)
+  assert.equal(c.post('transfer'), 'CEREMONY_STATE')
+  assert.equal(c.state().trophy.id, c.winner.id)
+  assert.equal(c.state().trophy.from, c.presenter2.id)
+  c.winner.animation = newAnimation(0)
+  let clip
+  ceremonyMotion(c.winner, c.state(), c.state().trophy.at, p => { clip = p.animation.clip })
+  assert.equal(clip, 'TrophyReceive')
+  c.go()
+  assert.equal(c.post('gesture', { actorId: c.winner.id, clip: 'Speaking' }), null)
+  c.go()
+  assert.equal(stageAccess(c.state(), c.winner).privileged, false)
+  c.go()
+  assert.equal(c.state().trophy.status, 'stage')
+})
+
+test('supports offline winners, skipping a category, and nonhuman awards without synthetic participants', () => {
+  const c = suite()
+  c.setup()
+  c.post('cast', { category: 0, nominee: 1, actorId: c.winner.id })
+  c.winner.socket = null
+  c.go(); c.go(); c.go()
+  assert.equal(c.state().winner.invite, 'offline')
+  assert.equal(c.show.respondToWinner(c.winner, true), 'FORBIDDEN')
+  c.go(); c.go(); c.go()
+  assert.equal(c.state().phase, 'speech')
+  assert.equal(c.post('skip', { category: 8 }), null)
+  assert.equal(c.post('cast', { category: 8, nominee: 0, actorId: c.winner.id }), 'BAD_CAST')
+  c.go(); c.go(); c.go()
+  assert.equal(c.state().winner.actorId, null)
+  assert.equal(c.state().winner.invite, 'none')
+})
+
+test('Socket.IO hides the scheduled winner, restores Program on reconnect and keeps ceremony after Director leaves', async t => {
+  const { base, close } = await startServer()
+  t.after(close)
+  const directorSocket = trackedClient(base, discordCookie(testDirector), { auth: { mode: 'control' } }).client
+  const audience = trackedClient(base, discordCookie(testParticipant))
+  const presenter = trackedClient(base, discordCookie(testPresenter))
+  t.after(() => [directorSocket, audience.client, presenter.client].forEach(socket => socket.disconnect()))
+  const a = await audience.connect()
+  const h = await presenter.connect()
+  let desk
+  directorSocket.on('show:welcome', message => { desk = message.desk })
+  directorSocket.on('show:desk', message => { desk = message })
+  directorSocket.connect()
+  await eventually(() => desk, 'director welcome missing')
+  const post = async (op, data) => {
+    const status = await directorSocket.timeout(2100).emitWithAck('show:command', {
+      action: 'ceremony', op, ...data, id: randomUUID(), revision: desk.revision,
+    })
+    assert.equal(status.ok, true, status.code)
+    await eventually(() => !desk.pending, 'program stayed pending')
+    await wait(100)
+  }
+  await post('start')
+  await post('presenter', { slot: 0, actorId: h.self })
+  for (let i = 0; i < 3; i++) await post('advance')
+  await post('cast', { category: 0, nominee: 1, actorId: a.self })
+  assert.equal(audience.read.presentation.ceremony?.winner, null)
+  await post('advance')
+  await post('advance')
+  const leaked = []
+  audience.client.on('show:scheduled', candidate => { if (candidate.ceremony?.winner) leaked.push(candidate) })
+  const start = Date.now()
+  await post('advance')
+  await eventually(() => audience.read.presentation.ceremony.phase === 'reveal', 'audience never received reveal')
+  assert.equal(leaked.length, 0)
+  assert.ok(audience.read.presentation.ceremony.winner.revealAt >= start + 400)
+  directorSocket.disconnect()
+  audience.client.io.engine.close()
+  await eventually(() => presenter.read.roster.people.some(person => person.id === a.self && !person.connected), 'transport stayed open')
+  const restored = await audience.connect()
+  assert.equal(restored.self, a.self)
+  assert.equal(restored.presentation.ceremony.winner.actorId, a.self)
+  assert.equal((await audience.request('ceremony:answer', true)).ok, true)
+  assert.equal(presenter.read.presentation.ceremony.phase, 'reveal')
+  const late = trackedClient(base, discordCookie('123456789012345674'))
+  t.after(() => late.client.disconnect())
+  const snapshot = await late.connect()
+  assert.equal(snapshot.presentation.ceremony.winner.invite, 'accepted')
+  assert.equal((await late.request('ceremony:answer', true)).code, 'FORBIDDEN')
+})

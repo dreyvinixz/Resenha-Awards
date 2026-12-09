@@ -6,8 +6,10 @@ import { actor } from './multiplayer/actor'
 import { avatarAnimation, avatarTime, connectionStore, remotePose } from './multiplayer/connection'
 import type { AvatarPose } from './multiplayer/interpolation'
 import type { ActorAnimation, CharacterId, Person } from './multiplayer/protocol'
+import { showStore } from './show/showState'
 import { liveStore } from './state'
 import { characters, defaultCharacter, seatedHip } from './characters/catalog.mjs'
+import { avatarRoots } from './characters/roots'
 import { CharacterAssets, useAnimator, useCharacterModel } from './characters/models'
 import { benchmarkCount, fixtures, type Fixture } from './characters/benchmark'
 import { seatMotion } from './characters/motion'
@@ -50,6 +52,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
   const lastState = useRef<ActorAnimation | undefined>(undefined)
   const quality = useStore(liveStore, state => state.show.quality)
   const def = characters[id]
+  const reduced = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
   const detailed = useCharacterModel(assets, quality === 'low' ? def.lod.model : def.model)
   const simple = useCharacterModel(assets, def.lod.model)
   const main = useAnimator(quality === 'low' ? undefined : detailed)
@@ -57,6 +60,13 @@ function AvatarRig({ assets, id, self, person, fixture }: {
   const tag = person?.role === 'Presenter' ? person.name + ' · Apresentador' : person?.name
   const label = useMemo(() => tag ? nameTexture(tag) : null, [tag])
   useEffect(() => () => label?.dispose(), [label])
+  const participant = person?.id ?? self
+  useEffect(() => {
+    if (!participant) return
+    const view = root.current
+    avatarRoots.set(participant, view)
+    return () => { if (avatarRoots.get(participant) === view) avatarRoots.delete(participant) }
+  }, [participant])
 
   useFrame(({ camera, gl }, delta) => {
     const p = fixture?.pose ?? pose.current
@@ -66,7 +76,9 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     const transition = seatMotion(state, now, seats)
     if (person) remotePose(person.id, p)
     else if (!fixture) {
-      p.visible = show.camera === 'third' || (show.camera === 'official' && Boolean(seated || transition))
+      const ceremony = showStore.getState().program?.ceremony
+      const onCeremonyStage = Boolean(self && actor.position[1] >= .95 && (ceremony?.presenters.includes(self) || ceremony?.winner?.actorId === self))
+      p.visible = show.camera === 'third' || (show.camera === 'official' && Boolean(seated || transition || onCeremonyStage))
       const [x, y, z] = actor.position
       p.x = x; p.y = y; p.z = z
       p.yaw = seated?.yaw ?? actor.yaw
@@ -85,7 +97,13 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     const active = quality === 'low' || distance > threshold ** 2 ? lite ?? main : main ?? lite
     if (main) main.root.visible = active === main
     if (lite) lite.root.visible = active === lite
-    const animation = state.until && now >= state.until ? p.seated ? fallbackSeat : fallbackIdle : state
+    const motion = show.lighting.settings.motion
+    const avoidCollective = state.collective && (motion === 'reduced' || motion === 'system' && reduced.current.matches)
+    const animation = avoidCollective || state.until && now >= state.until ? p.seated ? fallbackSeat : fallbackIdle : state
+    if (lastAnimator.current !== active) {
+      root.current.userData.rightHand = active?.root.getObjectByName(def.rig.rightHand)
+      root.current.userData.leftHand = active?.root.getObjectByName(def.rig.leftHand)
+    }
     if (active) {
       updateElapsed.current += delta
       if (distance <= def.lod.far ** 2 || updateElapsed.current >= def.lod.farInterval

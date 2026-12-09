@@ -1,7 +1,7 @@
 export const channels = /** @type {const} */ (['video', 'music', 'sfx', 'ambience'])
 export const shots = /** @type {const} */ ({
   overview: 'Geral do auditório', stage: 'Frontal do palco', screen: 'Close do telão',
-  presenters: 'Apresentadores', audience: 'Plateia', sweep: 'Travelling', dolly: 'Travelling frontal',
+  presenters: 'Apresentadores', audience: 'Plateia', sweep: 'Travelling', dolly: 'Travelling frontal', award: 'Entrega do troféu',
 })
 export const specialEffects = /** @type {const} */ ({
   confetti: 'Confetes', applause: 'Aplausos', smoke: 'Fumaça', blackout: 'Blackout',
@@ -18,6 +18,13 @@ export const assets = /** @type {const} */ ({
   silent: { channel: 'video', title: 'Vinheta sem áudio', src: '/assets/live/vinheta.webm', duration: 4 },
   theme: { channel: 'music', title: 'Trilha da cerimônia', src: '/assets/live/lighting-demo.webm', duration: 18.46 },
   applause: { channel: 'sfx', title: 'Aplausos de demonstração', src: '/assets/live/show-aplausos.wav', duration: 3.4 },
+  ceremonyOpening: { channel: 'music', title: 'Ensaio · abertura', src: '/assets/live/ceremony/audio/abertura.wav', duration: 12 },
+  ceremonyNominees: { channel: 'music', title: 'Ensaio · finalistas', src: '/assets/live/ceremony/audio/finalistas.wav', duration: 16 },
+  ceremonySuspense: { channel: 'music', title: 'Ensaio · suspense', src: '/assets/live/ceremony/audio/suspense.wav', duration: 8 },
+  ceremonyReveal: { channel: 'music', title: 'Ensaio · revelação', src: '/assets/live/ceremony/audio/revelacao.wav', duration: 6 },
+  ceremonyClosing: { channel: 'music', title: 'Ensaio · encerramento', src: '/assets/live/ceremony/audio/encerramento.wav', duration: 12 },
+  ceremonyApplause: { channel: 'sfx', title: 'Ensaio · aplausos', src: '/assets/live/ceremony/audio/aplausos.wav', duration: 3.4 },
+  ceremonyRoom: { channel: 'ambience', title: 'Ensaio · ambiente', src: '/assets/live/ceremony/audio/ambiente.wav', duration: 8 },
   roomtone: { channel: 'ambience', title: 'Ambiente do auditório', src: '/assets/live/show-ambiente.wav', duration: 8 },
 })
 export const showVisuals = {

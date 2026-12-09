@@ -6,6 +6,8 @@ import { createScreenAssets, paintSlide } from './media'
 import { roomTime } from './multiplayer/connection'
 import { showVideo } from './show/audienceMedia'
 import { showStore } from './show/showState'
+import { CeremonyArt, ceremonyCard } from './ceremony/screen'
+import { liveStore } from './state'
 import { cueMap } from './show/cues.mjs'
 
 export function screenCanvas() {
@@ -24,13 +26,18 @@ export function StageScreen() {
     map.generateMipmaps = false
     return { output, next: screenCanvas(), previous: screenCanvas(), map }
   }, [])
+  const art = useRef<CeremonyArt | null>(null)
+  const reduced = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
   const sources = useRef<ReturnType<typeof createScreenAssets> | null>(null)
   const last = useRef({ key: '', at: -1, version: '', fading: false, galleryIndex: -1 })
   const dirty = useRef(true)
   useEffect(() => {
+    art.current = new CeremonyArt()
     sources.current = createScreenAssets(() => { dirty.current = true })
     return () => {
       map.dispose()
+      art.current?.dispose()
+      art.current = null
       sources.current?.dispose()
       sources.current = null
     }
@@ -43,7 +50,11 @@ export function StageScreen() {
     const slide = program?.slide ?? 'logo'
     const at = program?.screenAt ?? -1
     const state = last.current
-    const age = Math.max(0, roomTime() - at)
+    const clock = roomTime()
+    const ceremony = program?.ceremony
+    const age = Math.max(0, (ceremony?.pausedAt ?? clock) - at)
+    const card = ceremony ? ceremonyCard(ceremony, age) : null
+    art.current?.preload(pending?.ceremony ?? ceremony)
     const nextSlide = state.at !== at || state.key !== slide
     if (nextSlide) {
       previous.drawImage(output.canvas, 0, 0)
@@ -59,13 +70,16 @@ export function StageScreen() {
     state.galleryIndex = galleryIndex
     const dynamic = slide === 'video' ? [video?.src, video?.readyState, video?.currentTime].join('|') : slide === 'gallery' ? galleryIndex
       : slide === 'gif' ? Math.floor(age / 140) : 0
-    const frame = slide + dynamic
+    const frame = card ? ceremony?.phase + ':' + Math.floor(clock / 45) : slide + dynamic
     const cycleFade = galleryIndex > 0 && age % 4000 < 550 && !nextSlide
     const duration = cycleFade ? 550 : program?.screenTransition.ms ?? 0
     const elapsed = cycleFade ? age % 4000 : age
     const fading = duration > elapsed
     if (!dirty.current && !fading && !state.fading && state.version === frame) return
-    paintSlide(next, slide, age / 1000, sources.current, video, program?.screenCopy)
+    const motion = liveStore.getState().show.lighting.settings.motion
+    if (!art.current?.paint(next, ceremony, age, motion === 'reduced' || motion === 'system' && reduced.current.matches)) {
+      paintSlide(next, slide, age / 1000, sources.current, video, program?.screenCopy)
+    }
     output.drawImage(next.canvas, 0, 0)
     if (fading) {
       output.globalAlpha = (1 - elapsed / duration) ** 2

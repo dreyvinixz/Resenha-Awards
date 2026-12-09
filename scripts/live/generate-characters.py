@@ -37,7 +37,8 @@ DESIGNS = {
     'presenter2': ('b7c9d8', 'd8e6eb', '283747', '51b9cc', None),
 }
 DURATIONS = dict(Idle=2400, Walk=760, Turn=360, SitDown=620, SeatedIdle=2600, StandUp=880,
-                 Clap=2200, Wave=1700, Speaking=2800, Celebrate=2000)
+                 Clap=2200, Wave=1700, Speaking=2800, Celebrate=2000,
+                 TrophyOffer=950, TrophyReceive=950, Photo=2100)
 for name in ('Clap', 'Wave', 'Celebrate'):
     DURATIONS['Seated' + name] = DURATIONS[name]
 
@@ -204,6 +205,12 @@ def pose(clip, t, presenter=False):
             rot['UpperArm_R'] = (.79 + wave * .045, .34, -.05)
             rot['ForeArm_R'] = (1.52 + wave * .036, .05, -.34)
             rot['Hand_R'] = (.67, -.24, -.4)
+    if clip in ('TrophyOffer', 'TrophyReceive', 'Photo'):
+        raise_arm = (.6 + .4 * math.sin(math.pi * t)) if clip != 'Photo' else 1
+        side = 'L' if clip == 'TrophyOffer' else 'R'
+        rot['UpperArm_' + side] = (.86 * raise_arm, 0, -.11 if side == 'L' else .05)
+        rot['ForeArm_' + side] = ((.72 if clip != 'Photo' else 1.05) * raise_arm, 0, .14 if side == 'L' else -.14)
+        rot['Head'] = (.03, wave * .04, 0)
     return rot, height
 
 

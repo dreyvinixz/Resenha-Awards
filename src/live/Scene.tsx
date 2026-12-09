@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { useStore } from 'zustand'
 import { PCFShadowMap } from 'three'
+import { CeremonySet } from './ceremony/SetPieces'
 import { Avatar } from './Avatar'
 import { CameraController } from './CameraController'
 import { qualities } from './configuration'
@@ -60,6 +61,7 @@ export default function Scene({ onContextLost }: { onContextLost: () => void }) 
     <LightingController />
     <Seating />
     <Avatar />
+    <CeremonySet />
     <ShowEffects />
     <PlayerController />
     <CameraController />

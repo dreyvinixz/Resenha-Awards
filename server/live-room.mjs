@@ -1,7 +1,8 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
+import { stageAccess } from './ceremony.mjs'
 import { createShowControl } from './show-control.mjs'
-import { characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
+import { ceremonyMotion, characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
 import { clips, isCharacter, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
@@ -64,6 +65,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   })
 
   const show = createShowControl({
+    actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
       io.to(channel).emit('room:show', program)
       io.to(channel).emit('show:preload', preload)
@@ -157,6 +159,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   function step() {
     const now = Date.now()
     let changed = false
+    const rehearsal = show.ceremonyState()
     for (const p of participants.values()) {
       if (p.exp <= now) {
         const connection = p.socket && io.sockets.sockets.get(p.socket)
@@ -180,8 +183,12 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
         p.processed = input.seq
         p.yaw = p.seatId ? 0 : input.yaw
       }
-      const valid = p.socket && input && !p.seatId && !changingSeat && now - p.lastUpdate <= 350
-      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, p.role !== 'Participant'))
+      const awarded = rehearsal?.trophy.status === 'winner' && (rehearsal.trophy.id === p.id || rehearsal.trophy.from === p.id)
+        && now - rehearsal.trophy.at < 900
+      const valid = p.socket && input && !p.seatId && !changingSeat && !awarded && now - p.lastUpdate <= 350
+      const access = stageAccess(rehearsal, p)
+      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, access.privileged, access.rehearsal))
+      ceremonyMotion(p, rehearsal, now, publishAnimation)
       updateAnimation(p, now, priorYaw, publishAnimation)
     }
     if (changed) broadcastRoster()
@@ -344,9 +351,10 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
       if (!code) publishAnimation(p)
       reply(ack, code)
     })
+    socket.on('ceremony:answer', (enabled, ack) => reply(ack, show.respondToWinner(p, enabled)))
     socket.on('room:speak', (enabled, ack) => {
       const now = Date.now()
-      const code = speak(p, enabled, now)
+      const code = enabled && !stageAccess(show.ceremonyState(), p).privileged ? 'FORBIDDEN' : speak(p, enabled, now)
       if (!code) updateAnimation(p, now, p.yaw, publishAnimation)
       reply(ack, code)
     })
@@ -360,7 +368,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     socket.on('show:command', (_, ack) => reply(ack, show.reject(p, 'comando da central', 'FORBIDDEN')))
     socket.on('show:request', ack => {
       const [x, y, z] = p.position
-      reply(ack, show.requestNext(p, y > 1 && nearMark(x, z, 1.45)))
+      reply(ack, show.requestNext(p, stageAccess(show.ceremonyState(), p).privileged && y > 1 && nearMark(x, z, 1.45)))
     })
 
     socket.on('room:clock', ack => {
