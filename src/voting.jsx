@@ -25,6 +25,39 @@ function BallotSummary({ choices }) {
   </dl>;
 }
 
+function VotingSound() {
+  const track = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState(false);
+
+  async function toggleSound() {
+    const audio = track.current;
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    setError(false);
+    if (audio.error) audio.load();
+    audio.volume = 0.38;
+    try {
+      await audio.play();
+    } catch (failure) {
+      if (failure.name !== 'AbortError') setError(true);
+    }
+  }
+
+  return <div className="vote-sound">
+    <audio ref={track} src="/assets/votacao/ambiente-resenha.mp3" preload="none" loop
+      onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+      onError={() => { setPlaying(false); setError(true); }} />
+    <button type="button" className="vote-sound-toggle" onClick={toggleSound}
+      aria-label="Som ambiente" aria-pressed={playing}>
+      Som ambiente <span aria-hidden="true">{playing ? 'Ligado' : 'Desligado'}</span>
+    </button>
+    {error && <span className="vote-sound-error" role="status">Áudio indisponível. Tente novamente.</span>}
+  </div>;
+}
+
 function VoteAccess({ onEnter, loginError }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -201,7 +234,10 @@ function Voting() {
     </header>
     <main className={account ? 'ballot-layout voting-layout' : 'ballot-layout'}>
       <div className="ballot-intro">
-        <span className="form-overline">RESENHA AWARDS 2026</span>
+        <div className="vote-intro-toolbar">
+          <span className="form-overline">RESENHA AWARDS 2026</span>
+          <VotingSound/>
+        </div>
         <h1>VOTAÇÃO <br/><em>FINAL.</em></h1>
         <div className="form-intro-rule"/>
         <p>Escolha um finalista por categoria e confira sua ficha antes de enviar.</p>
