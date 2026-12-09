@@ -1,0 +1,50 @@
+* { box-sizing: border-box }
+:root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #080912; color: #eee9f4 }
+body { margin: 0; overflow: hidden }
+button, select, input { font: inherit }
+button, a, select, input { -webkit-tap-highlight-color: transparent }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #f3bd7f; outline-offset: 3px }
+.live-room { position: relative; height: 100vh; height: 100dvh; overflow: hidden; isolation: isolate; }
+.live-canvas { position: absolute !important; inset: 0; touch-action: none; cursor: grab }
+.live-canvas:active { cursor: grabbing }
+.live-canvas canvas:focus-visible { outline: none }
+.live-header { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: clamp(14px, 2.5vw, 36px); pointer-events: none; background: linear-gradient(#050610bd, transparent) }
+.live-header > * { pointer-events: auto }
+.live-brand { display: inline-flex; align-items: center; gap: 12px; color: #fcf1e1; text-decoration: none; font-size: 14px; font-weight: 560; letter-spacing: .18em; white-space: nowrap }
+.live-brand strong { color: #e9b67e; font-weight: 650 }
+.live-brand small { display: block; margin-top: 4px; color: #c8c5d8; font-size: 9px; font-weight: 560; letter-spacing: .21em }
+.live-brand-icon { width: 27px; height: 28px; display: flex; gap: 3px; align-items: center; transform: skew(-19deg) }
+.live-brand-icon i { display: block; width: 4px; height: 11px; background: #d7a36c }
+.live-brand-icon i:nth-child(2) { height: 21px; background: #f3c58f }
+.live-brand-icon i:nth-child(3) { height: 15px; background: #b98261 }
+.live-toggle, .live-scene-message button { cursor: pointer; color: #f6edfa; border: 1px solid #aeb3df52; padding: 8px 12px; background: #111223dd; border-radius: 5px; font-size: 12px }
+.live-toggle span { color: #e8b37e; margin-right: 5px }
+.live-toggle:hover, .live-hud button:hover { border-color: #cca679 }
+.live-controls { position: absolute; right: clamp(14px, 2.5vw, 36px); top: clamp(58px, 8vw, 78px); width: min(260px, calc(100vw - 28px)); max-height: calc(100% - 150px); overflow: auto; padding: 16px; border: 1px solid #535671; border-radius: 7px; background: #101121f3; box-shadow: 0 15px 48px #0007; }
+.live-controls h1 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #f6dfc4 }
+.live-controls label { display: grid; gap: 4px; color: #ccc8de; margin: 0 0 10px; font-size: 12px }
+.live-controls select { width: 100%; padding: 6px 7px; border: 1px solid #555570; border-radius: 4px; color: #f3eef8; background: #1a1b30 }
+.live-controls .live-check { display: flex; align-items: center; gap: 6px }
+.live-check input { accent-color: #e7ac74 }
+.live-media-state { margin: -5px 0 10px; font-size: 11px; color: #e5bc91 }
+.live-stats { padding-top: 7px; margin-top: 8px; border-top: 1px solid #52536a; color: #cac7da; font: 11px ui-monospace, monospace; font-variant-numeric: tabular-nums }
+.live-stats p { display: flex; justify-content: space-between; margin: 6px 0; gap: 4px }
+.live-stats strong { color: #f1c696 }
+.live-stats output { display: block; margin-top: 8px }
+.live-hud { position: absolute; left: 0; bottom: 0; right: 0; padding: 42px 12px 16px; background: linear-gradient(transparent, #050610d6 82%); text-align: center; pointer-events: none }
+.live-hud nav { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 5px; pointer-events: auto }
+.live-hud button { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; padding: 6px 10px; border: 1px solid #888bad64; border-radius: 4px; background: #0f1121db; color: #ddd9ea; font-size: 12px }
+.live-hud button[aria-pressed="true"] { background: #322537; border-color: #ca956a; color: #ffe1b9 }
+.live-hud kbd, .live-seat kbd { padding: 1px 4px; border: 1px solid #a5a0ba65; border-radius: 3px; background: #b1a8c216; font: 10px ui-monospace, monospace; }
+.live-help { margin: 9px 0 0; color: #cbc8d9; font-size: 11px }
+.live-help b { margin: 0 3px }
+.live-reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%,-50%); background: #f4ddc0; border-radius: 50%; pointer-events: none }
+.live-seat { position: absolute; z-index: 2; left: 50%; bottom: 109px; transform: translateX(-50%); white-space: nowrap; padding: 8px 13px; border: 1px solid #cd986b; border-radius: 4px; background: #111223ed; color: #f6d4a6; font-size: 13px; pointer-events: none }
+.live-scene-message { position: absolute; inset: 13% 8%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; z-index: 2; color: #ead7c2; pointer-events: none }
+.live-scene-message p { max-width: 32rem; margin: 0 0 6px; color: #c9c5d9 }
+.live-scene-message a, .live-scene-message button { pointer-events: auto; color: #eec398; font-size: 13px }
+@media (max-width: 540px) {
+  .live-hud button { gap: 4px; padding: 5px 6px; font-size: 11px }
+  .live-hud { padding-bottom: 12px }
+  .live-help { max-width: 330px; margin-inline: auto; line-height: 1.65 }
+}
