@@ -67,4 +67,8 @@ test('presentation accepts supported cues and rejects malformed values', () => {
   assert.equal(applyShowCommand(show, { type: 'effects', value: 'false' }), show)
   assert.equal(applyShowCommand(show, { type: 'unknown', value: null }), show)
   assert.equal(show.slide, 'logo')
+  assert.equal(show.camera, 'official')
+  for (const value of ['overview', 'stage', 'screen']) {
+    assert.equal(applyShowCommand(show, { type: 'camera', value }), show)
+  }
 })

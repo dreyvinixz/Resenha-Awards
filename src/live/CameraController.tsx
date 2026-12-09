@@ -20,6 +20,7 @@ const travel = new CatmullRomCurve3([
   new Vector3(-8.9, 5.5, 10.1), new Vector3(-4.1, 4.7, 7.8),
   new Vector3(1.1, 3.85, 5.0), new Vector3(4.8, 3.5, 1.1),
 ])
+const fallbackShot = { shot: 'overview', startedAt: 0, transition: { type: 'cut', ms: 0 }, previous: null } as const
 const cinematicTarget = new Vector3(0, 3.1, -10.3)
 function officialPose(shot: CameraShot, now: number, motion: boolean, eye: Vector3, compass: PerspectiveCamera) {
   if (shot.shot === 'sweep' && motion) {
@@ -41,7 +42,7 @@ export function CameraController() {
     desired: new Vector3(), pivot: new Vector3(), direction: new Vector3(),
     check: new Vector3(), rotator: new PerspectiveCamera(), euler: new Euler(0, 0, 0, 'YXZ'),
     priorEye: new Vector3(), priorLook: new Quaternion(), announced: '',
-    previousMode: null as CameraMode | 'official' | null, age: 0, from: new Vector3(), orientation: new Quaternion(), fov: 49,
+    previousMode: null as CameraMode | null, age: 0, from: new Vector3(), orientation: new Quaternion(), fov: 49,
   })
 
   const reduce = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
@@ -51,17 +52,17 @@ export function CameraController() {
     const dt = Math.min(delta, 0.075)
     const w = work.current
     const narrow = Math.min(1, size.width / size.height / 1.26)
-    const { program, follow, cinematic } = showStore.getState()
-    const label = follow && program ? program.camera.shot : mode
-    if (w.announced !== (follow ? 'official:' : 'personal:') + label) {
-      w.announced = (follow ? 'official:' : 'personal:') + label
-      gl.domElement.dataset.shot = w.announced
+    const { program, cinematic } = showStore.getState()
+    const current = program?.camera ?? fallbackShot
+    const label = mode === 'official' ? 'official:' + current.shot : 'personal:' + mode
+    if (w.announced !== label) {
+      w.announced = label
+      gl.domElement.dataset.shot = label
     }
-    if (follow && program) {
+    if (mode === 'official') {
       const now = roomTime()
       const preference = liveStore.getState().show.lighting.settings.motion
       const motion = cinematic && (preference === 'full' || (preference === 'system' && !reduce.current.matches))
-      const current = program.camera
       let fov = officialPose(current, now, motion, w.desired, w.rotator)
       const transition = current.transition.ms
       const progress = MathUtils.clamp((now - current.startedAt) / Math.max(1, transition), 0, 1)
@@ -80,7 +81,7 @@ export function CameraController() {
         w.age = 0
       }
       w.age += dt
-      const joining = motion ? Math.min(1, w.age / 0.52) : 1
+      const joining = motion && program ? Math.min(1, w.age / 0.52) : 1
       const entry = joining * joining * (3 - 2 * joining)
       camera.position.lerpVectors(w.from, w.desired, entry)
       camera.quaternion.slerpQuaternions(w.orientation, w.rotator.quaternion, entry)
@@ -91,36 +92,28 @@ export function CameraController() {
       return
     }
     let fov = 63
-    if (mode === 'first' || mode === 'third') {
-      const { position, yaw, pitch } = actor
-      w.pivot.set(...position)
-      w.pivot.y += seated ? 0.76 : 1.66
-      w.euler.set(pitch, yaw, 0, 'YXZ')
-      if (mode === 'first') {
-        w.desired.copy(w.pivot)
-        w.rotator.quaternion.setFromEuler(w.euler)
-      } else {
-        w.direction.set(seated ? 0.78 : 0.52, seated ? 0.88 : 0.55, seated ? 2.48 : 3.55).applyEuler(w.euler)
-        w.desired.copy(w.pivot)
-        for (let step = 1; step <= 18; step++) {
-          w.check.copy(w.pivot).addScaledVector(w.direction, step / 18)
-          const { x, y, z } = w.check
-          if (Math.abs(x) > room.halfWidth - 0.52 || z > room.rear - 0.52 || z < -13.3
-            || y < floorHeight(x, z) + 0.22 || y > room.height - 0.7
-            || (y < 1.35 && seats.some(seat => seat.id !== seated?.id && Math.abs(x - seat.position[0]) < 0.55 && Math.abs(z - seat.position[2]) < 0.44))) break
-          w.desired.copy(w.check)
-        }
-        w.check.set(0.25, seated ? 0.1 : -0.08, seated ? -2.35 : -3.2).applyEuler(w.euler).add(w.pivot)
-        w.rotator.position.copy(w.desired)
-        w.rotator.lookAt(w.check)
-        fov = 57
-      }
+    const { position, yaw, pitch } = actor
+    w.pivot.set(...position)
+    w.pivot.y += seated ? 0.76 : 1.66
+    w.euler.set(pitch, yaw, 0, 'YXZ')
+    if (mode === 'first') {
+      w.desired.copy(w.pivot)
+      w.rotator.quaternion.setFromEuler(w.euler)
     } else {
-      const shot = shots[mode]
-      w.desired.set(...shot.eye)
+      w.direction.set(seated ? 0.78 : 0.52, seated ? 0.88 : 0.55, seated ? 2.48 : 3.55).applyEuler(w.euler)
+      w.desired.copy(w.pivot)
+      for (let step = 1; step <= 18; step++) {
+        w.check.copy(w.pivot).addScaledVector(w.direction, step / 18)
+        const { x, y, z } = w.check
+        if (Math.abs(x) > room.halfWidth - 0.52 || z > room.rear - 0.52 || z < -13.3
+          || y < floorHeight(x, z) + 0.22 || y > room.height - 0.7
+          || (y < 1.35 && seats.some(seat => seat.id !== seated?.id && Math.abs(x - seat.position[0]) < 0.55 && Math.abs(z - seat.position[2]) < 0.44))) break
+        w.desired.copy(w.check)
+      }
+      w.check.set(0.25, seated ? 0.1 : -0.08, seated ? -2.35 : -3.2).applyEuler(w.euler).add(w.pivot)
       w.rotator.position.copy(w.desired)
-      w.rotator.lookAt(...shot.target)
-      fov = Math.min(86, MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(shot.fov / 2)) / narrow)))
+      w.rotator.lookAt(w.check)
+      fov = 57
     }
 
     if (mode !== w.previousMode) {

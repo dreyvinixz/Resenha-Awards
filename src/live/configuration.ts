@@ -13,13 +13,11 @@ export const qualities = {
 } as const
 
 export const cameras = {
-  overview: 'Auditório',
-  first: 'Primeira pessoa',
-  third: 'Terceira pessoa',
-  stage: 'Palco',
-  screen: 'Telão',
+  official: 'Câmera oficial',
+  first: '1ª pessoa',
+  third: '3ª pessoa',
 } as const
 export type CameraMode = keyof typeof cameras
-export const playerCamera = (camera: CameraMode) => camera === 'first' || camera === 'third'
+export const cameraModes = Object.keys(cameras) as CameraMode[]
 
 export type Slide = keyof typeof slides

@@ -1,6 +1,5 @@
 import { createStore } from 'zustand/vanilla'
-import { showStore } from './show/showState.ts'
-import { cameras, playerCamera, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
+import { cameras, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
 import { createSeats, seatReach } from './multiplayer/rules.mjs'
 
 export { createSeats, walkable } from './multiplayer/rules.mjs'
@@ -82,7 +81,7 @@ export function applyShowCommand(show: Presentation, command: ShowCommand): Pres
 
 export function createLiveStore(layout = seating) {
   return createStore(() => ({
-    show: { camera: 'overview', lighting: createLightingState(Date.now()), slide: 'logo', quality: 'medium', effects: true } as Presentation,
+    show: { camera: 'official', lighting: createLightingState(Date.now()), slide: 'logo', quality: 'medium', effects: true } as Presentation,
     seats: createSeats(layout) as readonly Seat[],
     seated: null as Seat | null,
     nearby: null as Seat | null,
@@ -100,8 +99,7 @@ export const liveStore = createLiveStore()
 
 export function direct(command: ShowCommand) {
   const { show } = liveStore.getState()
-  if (command.type === 'camera') showStore.setState({ follow: false })
-  if (command.type === 'camera' && !playerCamera(command.value) && document.pointerLockElement) {
+  if (command.type === 'camera' && command.value === 'official' && document.pointerLockElement) {
     document.exitPointerLock()
   }
   liveStore.setState({ show: applyShowCommand(show, command) })

@@ -1,17 +1,15 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { MathUtils } from 'three'
-import { cameras, playerCamera } from './configuration'
+import { cameraModes } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
 import { canPresent, canWalk, correctPosition, seatRequest, setMovement } from './multiplayer/connection'
 import { move } from './multiplayer/rules.mjs'
-import { showStore } from './show/showState'
 
 export { actor } from './multiplayer/actor'
 
 const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD']
-const cameraKeys = Object.keys(cameras) as Array<keyof typeof cameras>
 
 function interact() {
   const { seats, seated, nearby } = liveStore.getState()
@@ -29,13 +27,14 @@ export function PlayerController() {
     let drag: number | null = null
     let lastX = 0
     let lastY = 0
-    const active = () => !showStore.getState().follow && playerCamera(liveStore.getState().show.camera)
+    const active = () => liveStore.getState().show.camera !== 'official'
     const clear = () => { pressed.clear(); drag = null }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey
         || (event.target instanceof HTMLElement && event.target.closest('button, a, select, input, textarea, summary'))) return
-      const cameraIndex = Number(event.key) - 1
-      if (!event.repeat && /^[1-5]$/.test(event.key)) direct({ type: 'camera', value: cameraKeys[cameraIndex] })
+      if (!event.repeat && /^[1-3]$/.test(event.key)) {
+        direct({ type: 'camera', value: cameraModes[Number(event.key) - 1] })
+      }
       if (!active()) return
       if (movementKeys.includes(event.code)) {
         event.preventDefault()
@@ -52,8 +51,7 @@ export function PlayerController() {
       actor.pitch = MathUtils.clamp(actor.pitch - dy * 0.00255, -0.92, 0.75)
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 || showStore.getState().follow) return
-      if (!active()) direct({ type: 'camera', value: 'first' })
+      if (event.button !== 0 || !active()) return
       canvas.focus({ preventScroll: true })
       if (event.pointerType === 'mouse' && event.shiftKey && canvas.requestPointerLock) {
         try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}) } catch { /* Drag remains available. */ }
@@ -104,7 +102,7 @@ export function PlayerController() {
     const { position } = actor
     const { show, seated, seats, nearby } = liveStore.getState()
     const dt = Math.min(delta, 0.075)
-    const active = canWalk() && !showStore.getState().follow && playerCamera(show.camera)
+    const active = canWalk() && show.camera !== 'official'
     const forward = active ? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) : 0
     const strafe = active ? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) : 0
     setMovement(seated ? 0 : forward, seated ? 0 : strafe, actor.yaw)

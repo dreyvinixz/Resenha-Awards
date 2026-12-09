@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { cameras, playerCamera, qualities, slides, type CameraMode, type Slide } from './configuration'
+import { cameraModes, cameras, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
 import { connectionStore, requestCueAdvance, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
 import { unlockShowAudio } from './show/audienceMedia'
 
-const presets = Object.keys(cameras) as CameraMode[]
 const media = Object.keys(slides) as Slide[]
 const qualityPresets = Object.keys(qualities) as Array<keyof typeof qualities>
 const format = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -18,11 +17,10 @@ export function ShowControls() {
   const online = useStore(connectionStore, state => state.status === 'online')
   const role = useStore(connectionStore, state => state.role)
   const canDirect = online && role === 'Director'
-  const follow = useStore(showStore, state => state.follow)
   const cinematic = useStore(showStore, state => state.cinematic)
   const unlocked = useStore(audioPreferences, state => state.unlocked)
   const volume = useStore(audioPreferences, state => state.volume)
-  const exploring = !follow && playerCamera(show.camera)
+  const exploring = show.camera !== 'official'
 
   return <>
     <header className="live-header">
@@ -47,7 +45,7 @@ export function ShowControls() {
       </label>
       <label>Câmera
         <select value={show.camera} onChange={event => direct({ type: 'camera', value: event.target.value as CameraMode })}>
-          {presets.map(key => <option key={key} value={key}>{cameras[key]}</option>)}
+          {cameraModes.map(key => <option key={key} value={key}>{cameras[key]}</option>)}
         </select>
       </label>
       <LightingControls state={show.lighting} canDirect={canDirect} />
@@ -75,28 +73,22 @@ export function ShowControls() {
         <output aria-label="Posição do personagem" data-position={position.join(',')}>X {format.format(position[0])} · Y {format.format(position[1])} · Z {format.format(position[2])}</output>
       </div>
     </aside>
-    {!follow && show.camera === 'first' && <span className="live-reticle" aria-hidden="true" />}
+    {show.camera === 'first' && <span className="live-reticle" aria-hidden="true" />}
     {exploring && (seated || nearby) && <div className="live-seat" role="status">
       <kbd>E</kbd> {seated ? `Levantar · assento ${seated.id}` : `Sentar · assento ${nearby!.id}`}
     </div>}
     <footer className="live-hud">
       <nav aria-label="Câmeras do auditório">
-        <button type="button" aria-pressed={follow} onClick={event => {
-          showStore.setState({ follow: !follow })
-          if (document.pointerLockElement) document.exitPointerLock()
-          event.currentTarget.blur()
-        }}><span>Câmera oficial</span></button>
-        {seated && <button type="button" onClick={event => { direct({ type: 'camera', value: 'first' }); event.currentTarget.blur() }}>Minha cadeira</button>}
-        {!unlocked && <button type="button" onClick={() => void unlockShowAudio()}>Ativar áudio</button>}
-        {presets.map((key, index) => <button key={key} type="button" aria-label={cameras[key]} aria-pressed={!follow && show.camera === key}
+        {cameraModes.map((key, index) => <button key={key} type="button" aria-label={cameras[key]} aria-pressed={show.camera === key}
           onClick={event => { direct({ type: 'camera', value: key }); event.currentTarget.blur() }}>
-          <kbd>{index + 1}</kbd><span>{key === 'first' ? '1ª pessoa' : key === 'third' ? '3ª pessoa' : cameras[key]}</span>
+          <kbd>{index + 1}</kbd><span>{cameras[key]}</span>
         </button>)}
       </nav>
+      {!unlocked && <button className="live-audio-unlock" type="button" onClick={() => void unlockShowAudio()}>Ativar áudio</button>}
       <p className="live-help">
-        {follow ? 'Acompanhando a câmera oficial' : exploring
+        {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
-          : <>Escolha uma câmera ou clique no cenário para explorar</>}
+          : 'Acompanhando a câmera oficial'}
       </p>
     </footer>
   </>

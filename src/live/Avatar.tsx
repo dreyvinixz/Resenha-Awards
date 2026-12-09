@@ -77,7 +77,7 @@ function AvatarRig({ kit, person }: { kit: Assets; person?: Person }) {
       gait.current += Math.min(delta, 0.075) * 11 * pose.moving
     } else {
       const { seated, show } = liveStore.getState()
-      pose.visible = show.camera === 'third' || Boolean(seated && show.camera === 'overview')
+      pose.visible = show.camera === 'third' || Boolean(seated && show.camera === 'official')
       const [x, y, z] = actor.position
       pose.x = x
       pose.y = y
