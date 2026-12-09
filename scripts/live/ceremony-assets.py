@@ -1,11 +1,12 @@
 """Generate the rehearsal sounds and separable GIF strips from local project assets."""
+import argparse
 import math
 from pathlib import Path
 import random
-import shutil
 import struct
 import wave
 from PIL import Image, ImageOps
+from ceremony_score import applause, generate
 
 ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / 'assets/live'
@@ -13,11 +14,7 @@ CEREMONY = LIVE / 'ceremony'
 AUDIO = CEREMONY / 'audio'
 RATE = 22050
 PATTERNS = {
-    'abertura': (12, [48, 55, 60, 63, 48, 55, 65, 67], .24, .37),
-    'finalistas': (16, [50, 57, 62, 65, 48, 55, 60, 64], .30, .25),
     'suspense': (8, [38, 45, 50, 52], .5, .18),
-    'revelacao': (6, [48, 55, 60, 64, 67, 72, 76, 79], .19, .43),
-    'encerramento': (12, [60, 64, 67, 72, 57, 60, 64, 69], .35, .27),
 }
 GIFS = {
     2: 'caption.a18091a9.gif', 3: 'caption.gif',
@@ -64,9 +61,13 @@ def strip(index, filename):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--applause-source', type=Path, help='Official Freesound preview decoded to a stereo 32 kHz WAV')
+    args = parser.parse_args()
     AUDIO.mkdir(parents=True, exist_ok=True)
-    for name, args in PATTERNS.items():
-        render_sound(name, *args)
-    shutil.copyfile(LIVE / 'show-aplausos.wav', AUDIO / 'aplausos.wav')
-    shutil.copyfile(LIVE / 'show-ambiente.wav', AUDIO / 'ambiente.wav')
+    for name, settings in PATTERNS.items():
+        render_sound(name, *settings)
+    generate(AUDIO)
+    if args.applause_source:
+        applause(args.applause_source, AUDIO / 'aplausos.wav')
     print({key: strip(key, name) for key, name in GIFS.items()})

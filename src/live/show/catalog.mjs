@@ -17,14 +17,13 @@ export const assets = /** @type {const} */ ({
   clip: { channel: 'video', title: 'Vinheta audiovisual', src: '/assets/live/show-vinheta.webm', duration: 12 },
   silent: { channel: 'video', title: 'Vinheta sem áudio', src: '/assets/live/vinheta.webm', duration: 4 },
   theme: { channel: 'music', title: 'Trilha da cerimônia', src: '/assets/live/lighting-demo.webm', duration: 18.46 },
-  applause: { channel: 'sfx', title: 'Aplausos de demonstração', src: '/assets/live/show-aplausos.wav', duration: 3.4 },
+  applause: { channel: 'sfx', title: 'Aplausos de plateia', src: '/assets/live/ceremony/audio/aplausos.wav', duration: 7 },
   ceremonyOpening: { channel: 'music', title: 'Ensaio · abertura', src: '/assets/live/ceremony/audio/abertura.wav', duration: 12 },
   ceremonyNominees: { channel: 'music', title: 'Ensaio · finalistas', src: '/assets/live/ceremony/audio/finalistas.wav', duration: 16 },
   ceremonySuspense: { channel: 'music', title: 'Ensaio · suspense', src: '/assets/live/ceremony/audio/suspense.wav', duration: 8 },
   ceremonyReveal: { channel: 'music', title: 'Ensaio · revelação', src: '/assets/live/ceremony/audio/revelacao.wav', duration: 6 },
-  ceremonyClosing: { channel: 'music', title: 'Ensaio · encerramento', src: '/assets/live/ceremony/audio/encerramento.wav', duration: 12 },
-  ceremonyApplause: { channel: 'sfx', title: 'Ensaio · aplausos', src: '/assets/live/ceremony/audio/aplausos.wav', duration: 3.4 },
-  ceremonyRoom: { channel: 'ambience', title: 'Ensaio · ambiente', src: '/assets/live/ceremony/audio/ambiente.wav', duration: 8 },
+  ceremonyClosing: { channel: 'music', title: 'Ensaio · encerramento', src: '/assets/live/ceremony/audio/encerramento.wav', duration: 20 },
+  ceremonyRoom: { channel: 'ambience', title: 'Ensaio · ambiente', src: '/assets/live/ceremony/audio/ambiente.wav', duration: 24 },
   roomtone: { channel: 'ambience', title: 'Ambiente do auditório', src: '/assets/live/show-ambiente.wav', duration: 8 },
 })
 export const showVisuals = {

@@ -97,9 +97,9 @@ function ceremonyProgram(program, state, at) {
   const next = cueProgram(program, cues, at)
   if (phase === 'reveal') {
     next.effects = effect(next, 'gold', effectDurations.gold, at)
-    next.media.sfx = track('sfx', 'ceremonyApplause', at, program.media.sfx)
-    next.media.music.loop = false
+    next.media.sfx = track('sfx', 'applause', at, program.media.sfx)
   }
+  if (['opening', 'reveal', 'closing'].includes(phase)) next.media.music.loop = false
   return next
 }
 
@@ -330,7 +330,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
       pausedTracks = []
     }
     if (outcome.screen) { next.screenAt = at; next.screenTransition = fade('dissolve', 420) }
-    if (outcome.applause) next.media = { ...next.media, sfx: track('sfx', 'ceremonyApplause', at, next.media.sfx) }
+    if (outcome.applause) next.media = { ...next.media, sfx: track('sfx', 'applause', at, next.media.sfx) }
     const transition = outcome.scene ? next.screenTransition : fade('cut', 0)
     schedule({ ...next, ceremony: outcome.state }, actor, label, now, at, transition)
     return null

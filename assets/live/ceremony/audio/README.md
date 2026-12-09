@@ -4,12 +4,14 @@ Esta pasta contém os arquivos usados pelo motor de ensaio. Abra os WAVs em um p
 
 | Arquivo | Uso no ensaio | Duração |
 | --- | --- | ---: |
-| `abertura.wav` | Abertura com vinheta visual | 12 s |
-| `finalistas.wav` | Cards de finalistas | 16 s |
+| `abertura.wav` | Abertura cinematográfica com metais, subgrave e impacto final | 12 s |
+| `finalistas.wav` | Cards de finalistas, com cordas, toms e ritmo próprio | 16 s |
 | `suspense.wav` | Suspense antes do anúncio | 8 s |
-| `revelacao.wav` | Anúncio do vencedor fictício | 6 s |
-| `encerramento.wav` | Encerramento | 12 s |
-| `aplausos.wav` | Aplausos de revelação e aplauso coletivo da direção | 3,4 s |
-| `ambiente.wav` | Recepção, entrada, agradecimento, retorno e intervalo | 8 s |
+| `revelacao.wav` | Fanfarra curta em frases sustentadas | 6 s |
+| `encerramento.wav` | Encerramento eletrônico a 122 BPM | 20 s |
+| `aplausos.wav` | Aplausos de plateia na revelação e no acionamento da direção | 7 s |
+| `ambiente.wav` | Piano suave e texturas para recepção, entrada, agradecimento, retorno e intervalo | 24 s |
 
-As cinco trilhas são composições de demonstração sintetizadas por `scripts/live/ceremony-assets.py`. Aplausos e ambiente reaproveitam as amostras originais sintetizadas para a LIVE-03. A vinheta de abertura e os vídeos dos finalistas são exibidos com áudio silenciado no ensaio.
+As seis trilhas musicais são composições originais sintetizadas. Cinco foram rearranjadas em estéreo por `scripts/live/ceremony_score.py`. Aplausos foram editados da gravação de plateia de Kinoton, com recorte de 15,35 a 22,35 s, equalização e fades. [Audience Short Applause 3x — CC0](https://freesound.org/people/Kinoton/sounds/376006/).
+
+Para reproduzir a edição, decodifique a [prévia HQ oficial](https://cdn.freesound.org/previews/376/376006_2247456-hq.mp3) em WAV PCM de 16 bits, estéreo e 32 kHz. Execute `python scripts/live/ceremony-assets.py --applause-source caminho-da-gravacao.wav` com NumPy, SciPy e Pillow. A vinheta de abertura e os vídeos dos finalistas são exibidos com áudio silenciado no ensaio.
