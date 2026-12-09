@@ -10,6 +10,7 @@ export const showStore = createStore(() => ({
 }))
 export const audioPreferences = createStore(() => ({
   unlocked: false,
+  muted: false,
   volume: 0.8,
   stats: {} as Partial<Record<Channel, MediaStatus>>,
 }))

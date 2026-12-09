@@ -22,9 +22,13 @@ function obtain(id: AssetId) {
   return node
 }
 
-export async function unlockShowAudio() {
-  try { await lightingAudio.unlock() } catch { /* Native media volume still works. */ }
-  audioPreferences.setState({ unlocked: true })
+export function toggleShowAudio() {
+  const { unlocked, muted } = audioPreferences.getState()
+  if (unlocked) audioPreferences.setState({ muted: !muted })
+  else {
+    void lightingAudio.unlock().catch(() => { /* Native media volume still works. */ })
+    audioPreferences.setState({ unlocked: true, muted: false })
+  }
   sync(performance.now(), true)
 }
 
@@ -32,7 +36,7 @@ let last = 0
 let lastReport = 0
 function sync(clock: number, gesture = false) {
   const { program, pending, preload } = showStore.getState()
-  const { unlocked, volume } = audioPreferences.getState()
+  const { unlocked, muted, volume } = audioPreferences.getState()
   const elapsed = Math.min(150, clock - last)
   last = clock
   const keep = new Set<AssetId>()
@@ -61,10 +65,10 @@ function sync(clock: number, gesture = false) {
       active.set(channel, node)
       gains[channel] = 0
     }
-    const level = unlocked && !track.mute ? track.volume * volume : 0
+    const level = unlocked && !muted && !track.mute ? track.volume * volume : 0
     gains[channel] += (level - gains[channel]) * (gesture || !track.fadeMs ? 1 : 1 - Math.exp(-elapsed * 3 / track.fadeMs))
     const analysis = channel === 'music' && unlocked && lightingAudio.bind(node)
-    node.muted = !unlocked
+    node.muted = !unlocked || (muted && !analysis)
     node.volume = analysis ? 1 : gains[channel]
     if (analysis) lightingAudio.setGain(gains[channel])
     const info = drivers[channel].sync(node, track, now)
@@ -95,7 +99,7 @@ export function useAudienceMedia(suspended: boolean) {
       active.clear()
       video = null
       lightingAudio.dispose()
-      audioPreferences.setState({ unlocked: false, stats: {} })
+      audioPreferences.setState({ unlocked: false, muted: false, stats: {} })
     }
   }, [suspended])
 }

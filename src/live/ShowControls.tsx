@@ -6,7 +6,7 @@ import { LightingControls } from './lighting/LightingControls'
 import { connectionStore, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
 import { shots } from './show/catalog.mjs'
-import { unlockShowAudio } from './show/audienceMedia'
+import { toggleShowAudio } from './show/audienceMedia'
 import type { LightingSettings } from './lighting/LightingState'
 
 const media = Object.keys(slides) as Slide[]
@@ -31,7 +31,8 @@ export function ShowControls() {
   const systemReduced = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion)
   const motion = show.lighting.settings.motion
   const staticTravelling = (shot === 'sweep' || shot === 'dolly') && (motion === 'reduced' || (motion === 'system' && systemReduced))
-  const unlocked = useStore(audioPreferences, state => state.unlocked)
+  const audioEnabled = useStore(audioPreferences, state => state.unlocked && !state.muted)
+  const audioLabel = audioEnabled ? 'Silenciar áudio' : 'Ativar áudio'
   const volume = useStore(audioPreferences, state => state.volume)
   const exploring = show.camera !== 'official'
 
@@ -108,12 +109,13 @@ export function ShowControls() {
           <kbd>{index + 1}</kbd><span>{cameras[key]}</span>
         </button>)}
       </nav>
-      {!unlocked && <button className="live-audio-unlock live-icon-button" type="button"
-        aria-label="Ativar áudio" title="Ativar áudio" onClick={() => void unlockShowAudio()}>
+      <button className="live-audio-unlock live-icon-button" type="button"
+        aria-label={audioLabel} title={audioLabel} onClick={toggleShowAudio}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3.5 9H7l5-4.25v14.5L7 15H3.5zM16 9l5 6m0-6-5 6" />
+          <path d="M3.5 9H7l5-4.25v14.5L7 15H3.5z" />
+          <path d={audioEnabled ? 'M16 9a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10' : 'M16 9l5 6m0-6-5 6'} />
         </svg>
-      </button>}
+      </button>
       <p className="live-help">
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
