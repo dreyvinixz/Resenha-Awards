@@ -6,6 +6,8 @@ import { lightingAudio } from './lighting/AudioAnalyzer'
 import { startRoom } from './multiplayer/connection'
 import { ConnectionHud } from './multiplayer/ConnectionHud'
 import { useAudienceMedia } from './show/audienceMedia'
+import { CharacterControls } from './characters/CharacterControls'
+import { benchmarkCount } from './characters/benchmark'
 import './live.css'
 
 const Scene = lazy(() => import('./Scene'))
@@ -21,7 +23,7 @@ function Live() {
   const [lost, setLost] = useState(false)
   useAudienceMedia(lost)
   useEffect(() => () => lightingAudio.dispose(), [])
-  useEffect(() => { if (!lost) return startRoom() }, [lost])
+  useEffect(() => { if (!lost && !benchmarkCount) return startRoom() }, [lost])
   const onContextLost = useCallback(() => {
     lightingAudio.dispose()
     setLost(true)
@@ -30,7 +32,7 @@ function Live() {
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
     </SceneBoundary>
-    {!lost && <><ShowControls /><ConnectionHud /></>}
+    {!lost && <><ShowControls />{benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /></>}</>}
   </main>
 }
 

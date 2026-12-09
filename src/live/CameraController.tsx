@@ -4,7 +4,9 @@ import { CatmullRomCurve3, Euler, MathUtils, PerspectiveCamera, Quaternion, Vect
 import { floorHeight, room, screen, type CameraMode, type Vec3 } from './configuration'
 import { actor } from './PlayerController'
 import { liveStore } from './state'
-import { roomTime } from './multiplayer/connection'
+import { avatarAnimation, connectionStore, roomTime } from './multiplayer/connection'
+import { characters, defaultCharacter } from './characters/catalog.mjs'
+import { seatMotion } from './characters/motion'
 import { showStore } from './show/showState'
 import type { CameraShot, Shot } from './show/model'
 
@@ -112,14 +114,20 @@ export function CameraController() {
     }
     let fov = 63
     const { position, yaw, pitch } = actor
-    w.pivot.set(...position)
-    w.pivot.y += seated ? 0.76 : 1.66
+    const now = roomTime()
+    const connection = connectionStore.getState()
+    const transition = seatMotion(avatarAnimation(connection.self, now), now, seats)
+    const blend = transition?.blend ?? Number(Boolean(seated))
+    const eye = characters[connection.people.find(person => person.id === connection.self)?.avatar ?? defaultCharacter].seated.eye
+    w.pivot.set(transition?.x ?? position[0],
+      (transition?.floor ?? (seated ? position[1] - .47 : position[1])) + MathUtils.lerp(1.66, eye, blend),
+      transition?.z ?? position[2])
     w.euler.set(pitch, yaw, 0, 'YXZ')
     if (mode === 'first') {
       w.desired.copy(w.pivot)
       w.rotator.quaternion.setFromEuler(w.euler)
     } else {
-      w.direction.set(seated ? 0.78 : 0.52, seated ? 0.88 : 0.55, seated ? 2.48 : 3.55).applyEuler(w.euler)
+      w.direction.set(.52 + .26 * blend, .55 + .33 * blend, 3.55 - 1.07 * blend).applyEuler(w.euler)
       w.desired.copy(w.pivot)
       for (let step = 1; step <= 18; step++) {
         w.check.copy(w.pivot).addScaledVector(w.direction, step / 18)
@@ -129,7 +137,7 @@ export function CameraController() {
           || (y < 1.35 && seats.some(seat => seat.id !== seated?.id && Math.abs(x - seat.position[0]) < 0.55 && Math.abs(z - seat.position[2]) < 0.44))) break
         w.desired.copy(w.check)
       }
-      w.check.set(0.25, seated ? 0.1 : -0.08, seated ? -2.35 : -3.2).applyEuler(w.euler).add(w.pivot)
+      w.check.set(.25, -.08 + .18 * blend, -3.2 + .85 * blend).applyEuler(w.euler).add(w.pivot)
       w.rotator.position.copy(w.desired)
       w.rotator.lookAt(w.check)
       fov = 57

@@ -1,6 +1,8 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { createShowControl } from './show-control.mjs'
+import { characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
+import { clips, isCharacter } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
 import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
@@ -42,6 +44,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   const guestsEnabled = localMode && env.RESENHA_LIVE_LOCAL_GUESTS === 'true'
   const canLocalDirect = req => localMode && env.RESENHA_LIVE_LOCAL_DIRECTOR === 'true' && localRequest(req)
   const tickets = createLiveTickets(env.NODE_ENV === 'production' || Boolean(env.RENDER))
+  const access = characterAccess(env, localMode && env.RESENHA_LIVE_LOCAL_CHARACTERS === 'true')
   const directorGuest = guestsEnabled && env.RESENHA_LIVE_GUEST_DIRECTOR_FIRST === 'true'
   const directors = idList(env.RESENHA_LIVE_DIRECTORS)
   const presenters = idList(env.RESENHA_LIVE_PRESENTERS)
@@ -126,6 +129,10 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
       [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]) }
   }
 
+  function publishAnimation(p) {
+    io.to(channel).emit('room:animation', p.id, p.animation)
+  }
+
   function broadcastRoster() {
     stateVersion++
     io.to([channel, controlChannel]).emit('room:state', roster())
@@ -166,13 +173,16 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
         changed = true
         continue
       }
+      const priorYaw = p.yaw
       const input = p.input
-      if (input) {
+      const changingSeat = p.animation.seat && p.animation.until > now
+      if (input && !changingSeat) {
         p.processed = input.seq
         p.yaw = p.seatId ? 0 : input.yaw
       }
-      const valid = p.socket && input && !p.seatId && now - p.lastUpdate <= 350
+      const valid = p.socket && input && !p.seatId && !changingSeat && now - p.lastUpdate <= 350
       p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, p.role !== 'Participant'))
+      updateAnimation(p, now, priorYaw, publishAnimation)
     }
     if (changed) broadcastRoster()
     tick++
@@ -241,14 +251,16 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
       socket.disconnect()
       return
     }
+    const { assigned, available } = access(who, localRequest(socket.request))
     if (!p) {
       const id = String(nextId++)
       const slot = (Number(id) - 1) % 32
       const x = slot === 0 ? 0 : ((slot % 8) - 3.5) * 1.04
-      p = { key: who.key, id, avatar: 'helmet', position: [x, 0, 11.3 + Math.floor(slot / 8) * 0.8], yaw: 0,
+      p = { key: who.key, id, avatar: assigned, animation: newAnimation(Date.now()), nextReaction: 0, speaking: false, position: [x, 0, 11.3 + Math.floor(slot / 8) * 0.8], yaw: 0,
         socket: null, seatId: null, moving: false, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
       participants.set(who.key, p)
     }
+    if (!available.includes(p.avatar)) p.avatar = assigned
     const old = p.socket && io.sockets.sockets.get(p.socket)
     Object.assign(p, { socket: socket.id, role: who.role, name: who.name, exp: who.exp, input: null, processed: 0, reserveUntil: 0 })
     if (old) { old.emit('room:closed', 'REPLACED'); old.disconnect() }
@@ -287,7 +299,11 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
       lastIntent = now
       if (request?.action === 'stand') {
         if (!p.seatId) return reply(ack, 'NOT_SEATED')
+        const seat = p.seatId
+        const phase = p.animation.clip === 'SitDown'
+          ? clips.StandUp * Math.max(0, 1 - (now - p.animation.at) / clips.SitDown) : 0
         release(p)
+        p.animation = newAnimation(now, 'StandUp', 1, { seat, phase: phase / 1000, until: now + Math.max(200, clips.StandUp - phase) })
       } else if (request?.action === 'sit') {
         const seat = seatById.get(request.id)
         if (!seat) return reply(ack, 'BAD_SEAT')
@@ -300,10 +316,36 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
         p.yaw = seat.yaw
         p.input = null
         p.moving = false
+        p.animation = newAnimation(now, 'SitDown', 1, { seat: seat.id, until: now + clips.SitDown })
       } else return reply(ack, 'BAD_SEAT')
+      p.speaking = false
+      publishAnimation(p)
       broadcastRoster()
       socket.emit('room:pose', frame(now))
       reply(ack)
+    })
+
+    let lastCharacterChange = 0
+    socket.on('room:character', (id, ack) => {
+      if (!isCharacter(id) || !available.includes(id)) return reply(ack, 'BAD_CHARACTER')
+      if (id === p.avatar) return reply(ack)
+      const now = Date.now()
+      if (now - lastCharacterChange < 800) return reply(ack, 'TOO_FAST')
+      lastCharacterChange = now
+      p.avatar = id
+      broadcastRoster()
+      reply(ack)
+    })
+    socket.on('room:react', (key, ack) => {
+      const code = react(p, key, Date.now())
+      if (!code) publishAnimation(p)
+      reply(ack, code)
+    })
+    socket.on('room:speak', (enabled, ack) => {
+      const now = Date.now()
+      const code = speak(p, enabled, now)
+      if (!code) updateAnimation(p, now, p.yaw, publishAnimation)
+      reply(ack, code)
     })
 
     socket.on('room:show', (request, ack) => {
@@ -329,6 +371,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     socket.on('disconnect', reason => {
       if (p.socket !== socket.id || participants.get(p.key) !== p) return
       p.socket = null
+      p.speaking = false
       p.input = null
       p.moving = false
       if (reason === 'client namespace disconnect' || reason === 'server namespace disconnect') remove(p)
@@ -339,7 +382,8 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     socket.join(channel)
     const { program, pending, preload } = show.audience()
     socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()),
-      presentation: program, pending, preload })
+      presentation: program, pending, preload, available,
+      animations: Array.from(participants.values(), person => [person.id, person.animation]) })
     broadcastRoster()
     stopTick ??= scheduleTicks(hz, step)
   })

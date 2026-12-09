@@ -2,12 +2,19 @@ import type { Slide } from '../configuration'
 import type { DeskRequest, DeskState, Program } from '../show/model'
 import type { LightingPreset } from '../lighting/LightingPresets'
 
+import type { characters, clips, reactions } from '../characters/catalog.mjs'
+
+export type CharacterId = keyof typeof characters
+export type ClipId = keyof typeof clips
+export type ReactionId = keyof typeof reactions
+export interface ActorAnimation { clip: ClipId; at: number; speed: number; until?: number; phase?: number; reaction?: ReactionId; seat?: string }
+
 export type Role = 'Participant' | 'Presenter' | 'Director'
 export interface Person {
   id: string
   name: string
   role: Role
-  avatar: 'helmet'
+  avatar: CharacterId
   connected: boolean
   seatId: string | null
 }
@@ -28,6 +35,8 @@ export interface Welcome {
   hz: number
   roster: Roster
   frame: Frame
+  available: CharacterId[]
+  animations: [id: string, animation: ActorAnimation][]
   presentation: SharedPresentation
   pending: Program | null
   preload: string | null
@@ -44,6 +53,7 @@ export interface ServerEvents {
   'room:welcome': (welcome: Welcome) => void
   'room:state': (state: Roster) => void
   'room:frame': (frame: Frame) => void
+  'room:animation': (id: string, state: ActorAnimation) => void
   'room:pose': (frame: Frame) => void
   'room:show': (state: SharedPresentation) => void
   'show:scheduled': (state: Program) => void
@@ -55,6 +65,9 @@ export interface ServerEvents {
 
 export interface ClientEvents {
   'room:input': (input: [number, number, number, number]) => void
+  'room:character': (id: CharacterId, ack: (result: Ack) => void) => void
+  'room:react': (reaction: ReactionId, ack: (result: Ack) => void) => void
+  'room:speak': (enabled: boolean, ack: (result: Ack) => void) => void
   'room:seat': (request: { action: 'sit' | 'stand'; id?: string }, ack: (result: Ack) => void) => void
   'room:show': (request: SharedCommand, ack: (result: Ack) => void) => void
   'show:command': (request: DeskRequest, ack: (result: Ack) => void) => void

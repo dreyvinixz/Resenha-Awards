@@ -4,7 +4,7 @@ import { MathUtils } from 'three'
 import { cameraModes } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
-import { canPresent, canWalk, correctPosition, seatRequest, setMovement } from './multiplayer/connection'
+import { canPresent, canWalk, connectionStore, correctPosition, roomTime, seatRequest, setMovement } from './multiplayer/connection'
 import { move } from './multiplayer/rules.mjs'
 
 export { actor } from './multiplayer/actor'
@@ -102,7 +102,9 @@ export function PlayerController() {
     const { position } = actor
     const { show, seated, seats, nearby } = liveStore.getState()
     const dt = Math.min(delta, 0.075)
-    const active = canWalk() && show.camera !== 'official'
+    const transition = connectionStore.getState().animation
+    const standingUp = transition?.clip === 'StandUp' && roomTime() < (transition.until ?? 0)
+    const active = canWalk() && show.camera !== 'official' && !standingUp
     const forward = active ? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) : 0
     const strafe = active ? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) : 0
     setMovement(seated ? 0 : forward, seated ? 0 : strafe, actor.yaw)

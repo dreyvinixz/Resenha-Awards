@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { clips, characters } from '../src/live/characters/catalog.mjs'
+import { characterAccess } from './live-characters.mjs'
+import { discordCookie, eventually, startServer, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
+
+test('all pilot and LOD GLBs include the compatible skin and authored clips', async () => {
+  for (const def of Object.values(characters)) {
+    for (const url of [def.model, def.lod.model]) {
+      const bytes = await readFile(new URL('..' + url, import.meta.url))
+      assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
+      assert.equal(bytes.readUInt32LE(8), bytes.length)
+      const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+      assert.deepEqual(gltf.animations.map(a => a.name).sort(), Object.keys(clips).sort())
+      assert.ok(gltf.skins[0].joints.length >= 15)
+      assert.equal(gltf.nodes.some(n => n.name === def.rig.grip), true)
+      assert.ok(gltf.meshes[0].primitives[0].attributes.WEIGHTS_0 >= 0)
+      assert.ok(gltf.animations.every(a => a.channels.every(ch => ch.target.path !== 'translation' || ch.target.node === 0)))
+    }
+  }
+})
+
+test('character bindings derive from the signed identity and simulator access is per request', () => {
+  const access = characterAccess({ RESENHA_LIVE_CHARACTER_BINDINGS: testPresenter + '=thigas,invalid=jota,' + testParticipant + '=missing' }, true)
+  assert.deepEqual(access({ key: 'discord:' + testPresenter }, false), { assigned: 'thigas', available: ['thigas', 'visitor'] })
+  assert.deepEqual(access({ key: 'discord:' + testParticipant }, false), { assigned: 'visitor', available: ['visitor'] })
+  assert.equal(access({ key: 'audience:123' }, true).available.length, 4)
+})
+
+test('real actors synchronize authoritative selection, seated reactions, late join, reconnect and stage gestures', async t => {
+  const { base, close } = await startServer({ RESENHA_LIVE_LOCAL_CHARACTERS: 'true', RESENHA_LIVE_CHARACTER_BINDINGS: testPresenter + '=thigas' })
+  t.after(close)
+  const participantCookie = discordCookie(testParticipant)
+  const participant = trackedClient(base, participantCookie)
+  const presenter = trackedClient(base, discordCookie(testPresenter))
+  const other = trackedClient(base, discordCookie('123456789012345676'))
+  const actors = [participant, presenter, other]
+  t.after(() => actors.forEach(actor => actor.client.disconnect()))
+  const first = await participant.connect()
+  const cast = await presenter.connect()
+  assert.equal(cast.roster.people.find(p => p.id === cast.self).avatar, 'thigas')
+  assert.equal((await participant.request('room:character', 'other')).code, 'BAD_CHARACTER')
+  assert.equal((await participant.request('room:character', 'jota')).ok, true)
+  assert.equal((await participant.request('room:speak', true)).code, 'FORBIDDEN')
+  assert.equal((await presenter.request('room:speak', true)).code, 'STAGE_REQUIRED')
+  await walkTo(participant, 0, 6.63)
+  await walkTo(participant, 1.94, 6.63)
+  const heard = new Map()
+  presenter.client.on('room:animation', (id, value) => heard.set(id, value))
+  assert.equal((await participant.request('room:seat', { action: 'sit', id: 'D-5' })).ok, true)
+  await eventually(() => heard.get(first.self)?.clip === 'SeatedIdle', 'chair animation lacked confirmed transition')
+  assert.equal((await participant.request('room:react', 'clap')).ok, true)
+  await eventually(() => heard.get(first.self)?.clip === 'SeatedClap', 'reaction did not reach observer')
+  assert.equal((await participant.request('room:react', 'wave')).code, 'TOO_FAST')
+  const late = await other.connect()
+  assert.equal(late.animations.find(([id]) => id === first.self)[1].clip, 'SeatedClap')
+  assert.equal(late.roster.people.find(p => p.id === first.self).seatId, 'D-5')
+  participant.client.io.engine.close()
+  await eventually(() => presenter.read.roster.people.some(p => p.id === first.self && !p.connected), 'transport did not close')
+  const restored = trackedClient(base, participantCookie)
+  actors.push(restored)
+  const recovered = await restored.connect()
+  assert.equal(recovered.self, first.self)
+  assert.equal(recovered.roster.people.find(p => p.id === first.self).avatar, 'jota')
+  assert.equal(recovered.animations.find(([id]) => id === first.self)[1].clip, 'SeatedClap')
+  assert.equal((await restored.request('room:seat', { action: 'stand' })).ok, true)
+  await eventually(() => heard.get(first.self)?.clip === 'StandUp' || heard.get(first.self)?.clip === 'Idle', 'stand animation missing')
+  assert.equal(presenter.read.roster.people.find(p => p.id === first.self).seatId, null)
+  await walkTo(presenter, 0, 11.3)
+  await walkTo(presenter, 0, 0)
+  await walkTo(presenter, 0, -10.35)
+  await walkTo(presenter, -6.15, -10.35)
+  await new Promise(resolve => setTimeout(resolve, 420))
+  other.client.on('room:animation', (id, value) => heard.set(id, value))
+  assert.equal((await presenter.request('room:speak', true)).ok, true)
+  await eventually(() => heard.get(cast.self)?.clip === 'Speaking', 'stage gesture did not synchronize')
+  assert.equal((await presenter.request('room:speak', false)).ok, true)
+})

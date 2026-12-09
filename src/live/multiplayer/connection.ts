@@ -5,7 +5,7 @@ import { actor } from './actor'
 import { showStore } from '../show/showState'
 import { type AvatarPose, poseAt, type TimedPose } from './interpolation'
 import { floorHeight, liveSocketPath, move, scheduleTicks, walkable, wrapAngle } from './rules.mjs'
-import type { ClientEvents, Frame, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
+import type { Ack, ActorAnimation, CharacterId, ClientEvents, Frame, ReactionId, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
 
 type Status = 'connecting' | 'online' | 'reconnecting' | 'auth' | 'full' | 'closed'
 export const connectionStore = createStore(() => ({
@@ -14,9 +14,13 @@ export const connectionStore = createStore(() => ({
   role: null as Role | null,
   people: [] as Person[],
   occupied: 0, capacity: 32, latency: null as number | null,
+  available: [] as CharacterId[],
+  animation: null as ActorAnimation | null,
   message: '',
 }))
 
+const animations = new Map<string, { current: ActorAnimation; previous?: ActorAnimation }>()
+const idleAnimation: ActorAnimation = { clip: 'Idle', at: 0, speed: 1 }
 const copies = new Map<string, TimedPose[]>()
 const noPoses: readonly TimedPose[] = []
 let remoteIds = new Set<string>()
@@ -65,6 +69,7 @@ function applyRoster(roster: Roster) {
   lastRoster = roster.version
   remoteIds = new Set(roster.people.map(person => person.id))
   for (const id of copies.keys()) if (!remoteIds.has(id)) copies.delete(id)
+  for (const id of animations.keys()) if (!remoteIds.has(id)) animations.delete(id)
   const self = connectionStore.getState().self
   const me = roster.people.find(person => person.id === self)
   const claims = new Map(roster.people.filter(person => person.seatId).map(person => [person.seatId, person.id]))
@@ -86,12 +91,13 @@ function applyRoster(roster: Roster) {
 
 function forgetRoom() {
   copies.clear()
+  animations.clear()
   remoteIds.clear()
   liveStore.setState(state => ({
     seated: null, nearby: null,
     seats: state.seats.map(seat => seat.occupant ? { ...seat, occupant: null } : seat),
   }))
-  connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null })
+  connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null, available: [], animation: null })
 }
 
 function applyShow(show: SharedPresentation) {
@@ -179,13 +185,15 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   lastTick = lastRoster = showVersion = -1
   shown = undefined
   copies.clear()
+  animations.clear()
   sent.clear()
   seq = 0
   rtt = 60
   Object.assign(input, { strafe: 0, forward: 0, yaw: 0 })
   seedClock(welcome.frame.at)
-  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null })
+  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null, available: welcome.available ?? [], animation: null })
   applyRoster(welcome.roster)
+  for (const [id, value] of welcome.animations ?? []) receiveAnimation(id, value)
   applyShow(welcome.presentation)
   scheduleProgram(welcome.pending)
   showStore.setState({ preload: welcome.preload })
@@ -210,6 +218,10 @@ const messages: Record<string, string> = {
   ROOM_FULL: 'A capacidade da sala foi atingida.',
   OCCUPIED: 'O assento já está ocupado.',
   TOO_FAR: 'Aproxime-se do assento antes de sentar.',
+  STAGE_REQUIRED: 'Fique parado em uma marca do palco para iniciar a apresentação.',
+  BAD_CHARACTER: 'Este personagem não está disponível nesta sessão.',
+  TOO_FAST: 'Aguarde alguns instantes antes de repetir a ação.',
+  BUSY: 'Aguarde o movimento atual terminar.',
   FORBIDDEN: 'Somente a direção pode alterar a apresentação.',
 }
 
@@ -232,6 +244,7 @@ export function startRoom() {
     join(connection, welcome)
   })
   connection.on('room:state', applyRoster)
+  connection.on('room:animation', receiveAnimation)
   connection.on('room:show', applyShow)
   connection.on('show:scheduled', scheduleProgram)
   connection.on('show:preload', preload => showStore.setState({ preload }))
@@ -309,6 +322,38 @@ export function correctPosition(delta: number) {
 
 export function remotePose(id: string, out: AvatarPose) {
   poseAt(copies.get(id) ?? noPoses, roomTime() - Math.max(115, rtt / 2 + 95), out)
+}
+
+function receiveAnimation(id: string, value: ActorAnimation) {
+  const before = animations.get(id)
+  if (before && before.current.at > value.at) return
+  animations.set(id, { current: value, previous: before?.current })
+  if (connectionStore.getState().self === id) connectionStore.setState({ animation: value })
+}
+
+export function avatarTime(remote: boolean) {
+  return roomTime() - (remote ? Math.max(115, rtt / 2 + 95) : 0)
+}
+
+export function avatarAnimation(id: string | null, time: number) {
+  const state = id ? animations.get(id) : undefined
+  return state ? (state.current.at > time && state.previous ? state.previous : state.current) : idleAnimation
+}
+
+function actionResult(error: Error | null, result?: Ack) {
+  if (error || !result?.ok) connectionStore.setState({
+    message: !error && result && !result.ok ? (messages[result.code] ?? 'A ação não está disponível.') : 'A sala não respondeu.',
+  })
+}
+
+export function selectCharacter(id: CharacterId) {
+  if (canWalk()) socket?.timeout(2200).emit('room:character', id, actionResult)
+}
+export function reactInRoom(id: ReactionId) {
+  if (canWalk()) socket?.timeout(2200).emit('room:react', id, actionResult)
+}
+export function setPresentationGesture(enabled: boolean) {
+  if (canWalk()) socket?.timeout(2200).emit('room:speak', enabled, actionResult)
 }
 
 export function seatRequest(action: 'sit' | 'stand', id?: string) {

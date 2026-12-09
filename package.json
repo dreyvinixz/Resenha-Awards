@@ -13,7 +13,7 @@
     "start": "node server.js",
     "setup:local": "node scripts/setup-local.js",
     "typecheck": "tsc --noEmit",
-    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs src/live/multiplayer/interpolation.test.mjs server/live-room.test.mjs server/show-control.test.mjs",
+    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs src/live/multiplayer/interpolation.test.mjs server/live-room.test.mjs server/show-control.test.mjs server/live-characters.test.mjs",
     "load:live": "node scripts/live/load.mjs",
     "load:show": "node scripts/live/show-load.mjs"
   },
