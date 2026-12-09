@@ -187,10 +187,10 @@ def generate(output):
 def opening_excerpt(source, output):
     from scipy.io.wavfile import read
     sample_rate, data = read(source)
-    if sample_rate != RATE or data.shape != (12 * RATE, 2) or data.dtype != np.int16:
-        raise ValueError('The opening excerpt must be 12 seconds of stereo PCM16 WAV at 32 kHz.')
+    if sample_rate != RATE or data.shape != (30 * RATE, 2) or data.dtype != np.int16:
+        raise ValueError('The opening excerpt must be 30 seconds of stereo PCM16 WAV at 32 kHz.')
     t = np.arange(len(data)) / RATE
-    write(output, data.astype(float) / 32768 * fade(t, .30, .90, 12)[:, None], .85)
+    write(output, data.astype(float) / 32768 * fade(t, .30, 1.65, 30)[:, None], .85)
 
 
 def applause(source, output):

@@ -62,7 +62,7 @@ def strip(index, filename):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--opening-excerpt', type=Path, help='The official Uprising MP3 excerpt at 121.8 s, decoded to a 12 s stereo 32 kHz WAV')
+    parser.add_argument('--opening-excerpt', type=Path, help='The official Uprising MP3 excerpt at 121.8 s, decoded to a 30 s stereo 32 kHz WAV')
     parser.add_argument('--applause-source', type=Path, help='Official Freesound preview decoded to a stereo 32 kHz WAV')
     args = parser.parse_args()
     AUDIO.mkdir(parents=True, exist_ok=True)

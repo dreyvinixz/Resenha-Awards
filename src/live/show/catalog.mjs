@@ -18,7 +18,7 @@ export const assets = /** @type {const} */ ({
   silent: { channel: 'video', title: 'Vinheta sem áudio', src: '/assets/live/vinheta.webm', duration: 4 },
   theme: { channel: 'music', title: 'Trilha da cerimônia', src: '/assets/live/lighting-demo.webm', duration: 18.46 },
   applause: { channel: 'sfx', title: 'Aplausos de plateia', src: '/assets/live/ceremony/audio/aplausos.wav', duration: 7 },
-  ceremonyOpening: { channel: 'music', title: 'Ensaio · abertura', src: '/assets/live/ceremony/audio/abertura.wav', duration: 12 },
+  ceremonyOpening: { channel: 'music', title: 'Ensaio · abertura', src: '/assets/live/ceremony/audio/abertura.wav?v=uprising-30', duration: 30 },
   ceremonyNominees: { channel: 'music', title: 'Ensaio · finalistas', src: '/assets/live/ceremony/audio/finalistas.wav', duration: 16 },
   ceremonySuspense: { channel: 'music', title: 'Ensaio · suspense', src: '/assets/live/ceremony/audio/suspense.wav', duration: 8 },
   ceremonyReveal: { channel: 'music', title: 'Ensaio · revelação', src: '/assets/live/ceremony/audio/revelacao.wav', duration: 6 },
