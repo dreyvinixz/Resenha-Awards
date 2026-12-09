@@ -6,8 +6,9 @@ import { lightingAudio } from './lighting/AudioAnalyzer'
 import { startRoom } from './multiplayer/connection'
 import { ConnectionHud } from './multiplayer/ConnectionHud'
 import { useAudienceMedia } from './show/audienceMedia'
+import { direct } from './state'
 import { CharacterControls } from './characters/CharacterControls'
-import { benchmarkCount } from './characters/benchmark'
+import { benchmarkCount, demoPresenters } from './characters/benchmark'
 import './live.css'
 
 const Scene = lazy(() => import('./Scene'))
@@ -23,7 +24,10 @@ function Live() {
   const [lost, setLost] = useState(false)
   useAudienceMedia(lost)
   useEffect(() => () => lightingAudio.dispose(), [])
-  useEffect(() => { if (!lost && !benchmarkCount) return startRoom() }, [lost])
+  useEffect(() => {
+    if (demoPresenters) direct({ type: 'lighting', value: 'presentation', at: Date.now() })
+    else if (!lost && !benchmarkCount) return startRoom()
+  }, [lost])
   const onContextLost = useCallback(() => {
     lightingAudio.dispose()
     setLost(true)
@@ -32,7 +36,7 @@ function Live() {
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
     </SceneBoundary>
-    {!lost && <><ShowControls />{benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /></>}</>}
+    {!lost && <><ShowControls />{demoPresenters ? <span className="live-benchmark">Prévia dos apresentadores</span> : benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /></>}</>}
   </main>
 }
 

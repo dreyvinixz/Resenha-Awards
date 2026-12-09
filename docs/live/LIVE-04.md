@@ -7,6 +7,7 @@ O auditório usa o mesmo palco, telão, iluminação, assentos e direção das e
 - Abra `/live/` e use `3` para ver seu personagem em terceira pessoa. Os comandos de movimento e a tecla `E` continuam disponíveis nas câmeras pessoais.
 - Em **Reações**, use **Aplaudir**, **Acenar** ou **Comemorar**. O servidor confirma a reação e a envia à sala. A cadeira continua reservada durante reações sentadas.
 - No desenvolvimento em loopback, com `RESENHA_LIVE_LOCAL_CHARACTERS=true`, o menu também mostra **Personagem**. Em uma sessão autenticada, o servidor resolve o personagem atribuído por `RESENHA_LIVE_CHARACTER_BINDINGS`, por exemplo `ID_DISCORD=digo,OUTRO_ID=thigas`. Uma sessão sem vínculo recebe Visitante. O menu apresenta somente as opções recebidas do servidor.
+- Os visuais exclusivos **Apresentador 1** e **Apresentador 2** são atribuídos aos dois primeiros Presenters sem vínculo explícito, conforme disponibilidade. O servidor impede que ambos ocupem o mesmo visual e conserva a escolha durante uma reconexão temporária. Use `presenter1` ou `presenter2` nos vínculos por Discord para definir o figurino de cada pessoa. A [captura dos pilotos](characters/apresentadores-piloto.webp) foi feita na prévia local `/live/?demo=presenters`.
 - Um Presenter pode parar sobre uma das duas marcas autorizadas do palco e usar **Gestos de apresentação**. O gesto termina ao andar, sair da marca, sentar ou desativá-lo. A câmera da organização continua sob controle da central.
 
 ## Catálogo e pipeline
@@ -19,10 +20,12 @@ O auditório usa o mesmo palco, telão, iluminação, assentos e direção das e
 | `digo` | Ficha de Digo, roupa escura com detalhes dourados | 6.552 | 756 |
 | `thigas` | Ficha Thigas Mecânico e guerreiro de armadura escura de `cenario1`, detalhes vermelhos | 6.888 | 900 |
 | `jota` | Ficha JOTA Cyberpunk, jaqueta e acentos azuis | 6.552 | 756 |
+| `presenter1` | Figurino original azul-marinho e dourado, microfone | 7.392 | 864 |
+| `presenter2` | Figurino original prata e turquesa, microfone | 7.728 | 900 |
 
 A auditoria encontrou retratos e fichas com vistas do personagem em `assets/CHARACTERS/` e ilustrações de apresentação em `assets/cenario1/`. O gerador local cria os **modelos piloto provisórios**, com contornos, vestuário e cores inspirados nessas fichas. Os retratos dos pilotos são recortes das fichas já presentes no projeto. A malha estilizada é modelada em código e usa materiais originais com cores por vértice. O gerador e as coreografias foram escritos para o projeto. A entrega usa apenas as artes existentes do repositório e os novos recursos originais. As artes preexistentes seguem os direitos aplicáveis ao projeto, sem concessão adicional de licença de terceiros. A aparência dos pilotos foi verificada no navegador e permanece uma interpretação das referências.
 
-O esqueleto compartilhado usa metros, `+Y` para cima e `-Z` para a frente. `Hips` sustenta `Spine` e `Head` e os pares de braços, antebraços, mãos, coxas, canelas e pés. `Grip_R` serve de ponto de montagem para acessórios futuros. A malha tem skin com pesos rígidos por região para manter o acabamento estilizado do piloto. O GLB inclui Idle, Walk, Turn, Sit Down, Seated Idle, Stand Up, Clap, Wave, Speaking e Celebrate, incluindo três variantes sentadas de reação.
+O esqueleto compartilhado usa metros, `+Y` para cima e `-Z` para a frente. `Hips` sustenta `Spine` e `Head` e os pares de braços, antebraços, mãos, coxas, canelas e pés. `Grip_R` carrega o microfone nos dois visuais de Presenter. Os microfones fazem parte dos GLBs e a animação Speaking aproxima a mão da boca. A malha tem skin com pesos rígidos por região para manter o acabamento estilizado do piloto. O GLB inclui Idle, Walk, Turn, Sit Down, Seated Idle, Stand Up, Clap, Wave, Speaking e Celebrate, incluindo três variantes sentadas de reação.
 
 Para incluir outro integrante, prepare as duas versões GLB com a mesma hierarquia ou exporte clipes que respeitem os nomes do catálogo. Inclua um retrato autorizado e inspecione a região dos pés, o quadril a aproximadamente 0,51 m durante a animação sentada e a posição `Grip_R`. Registre o ID e os caminhos no catálogo, execute `npm run test:live`, inspecione o modelo local e, quando aplicável, configure a associação Discord no ambiente do servidor. `python scripts/live/generate-characters.py`, com Pillow, reproduz os pilotos e seus LODs. O GLB armazena índices de 16 bits e cores e pesos compactados; o LOD usa a mesma animação em malha reduzida. As dimensões físicas de navegação continuam sob as regras compartilhadas do auditório. O colisor por personagem serve de referência para futuros perfis distintos.
 
@@ -52,7 +55,7 @@ As malhas e materiais são compartilhados por arquivo. Cada avatar recebe seu es
 
 ## Validação
 
-- `npm run check`, `npm run typecheck`, `npm run build` e `npm run test:live` passaram. A suíte executou 31 testes. Os novos testes leem os GLBs, verificam o catálogo e exercitam seleção autorizada, pose sentada exclusiva, reação, entrada tardia, reconexão e gestos com Socket.IO real.
+- `npm run check`, `npm run typecheck`, `npm run build` e `npm run test:live` passaram. A suíte executou 32 testes após adicionar os figurinos dos apresentadores. Os novos testes leem os GLBs, verificam o catálogo e exercitam seleção autorizada, pose sentada exclusiva, reação, entrada tardia, reconexão e gestos com Socket.IO real.
 - O roteiro gráfico exercita caminhada, troca do modelo, sentar, levantar, aplausos sentados e aceno simultâneo em dois clientes Chrome, atualização dos ossos, apresentação no palco, mudança da câmera oficial e fallback por bloqueio dos GLBs. Em um roteiro separado, dois clientes receberam Abertura e Music Reactive, reproduziram vídeo e trilha e receberam a pausa acionada pela central. O papel Presenter do roteiro usa uma sessão Discord assinada com identidade e segredo exclusivamente de teste. O login externo do Discord fica fora desse roteiro.
 - [Aplausos](characters/aplausos.webp), [apresentador no palco](characters/apresentador.webp), [avatar de fallback](characters/fallback.webp), [32 avatares](characters/plateia-32.webp) e [gravação da execução](characters/demonstracao.webm).
 

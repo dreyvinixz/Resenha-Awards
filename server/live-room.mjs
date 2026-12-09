@@ -2,7 +2,7 @@ import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { createShowControl } from './show-control.mjs'
 import { characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
-import { clips, isCharacter } from '../src/live/characters/catalog.mjs'
+import { clips, isCharacter, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
 import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
@@ -251,7 +251,9 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
       socket.disconnect()
       return
     }
-    const { assigned, available } = access(who, localRequest(socket.request))
+    const costumeTaken = id => Array.from(participants.values()).some(other =>
+      other.key !== who.key && other.role === 'Presenter' && other.avatar === id)
+    const { assigned, available } = access(who, localRequest(socket.request), costumeTaken)
     if (!p) {
       const id = String(nextId++)
       const slot = (Number(id) - 1) % 32
@@ -328,6 +330,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     let lastCharacterChange = 0
     socket.on('room:character', (id, ack) => {
       if (!isCharacter(id) || !available.includes(id)) return reply(ack, 'BAD_CHARACTER')
+      if (isPresenterAvatar(id) && costumeTaken(id)) return reply(ack, 'CHARACTER_TAKEN')
       if (id === p.avatar) return reply(ack)
       const now = Date.now()
       if (now - lastCharacterChange < 800) return reply(ack, 'TOO_FAST')

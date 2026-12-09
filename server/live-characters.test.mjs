@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
-import { clips, characters } from '../src/live/characters/catalog.mjs'
+import { clips, characters, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { characterAccess } from './live-characters.mjs'
 import { discordCookie, eventually, startServer, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
 
@@ -15,7 +15,13 @@ test('all pilot and LOD GLBs include the compatible skin and authored clips', as
       assert.deepEqual(gltf.animations.map(a => a.name).sort(), Object.keys(clips).sort())
       assert.ok(gltf.skins[0].joints.length >= 15)
       assert.equal(gltf.nodes.some(n => n.name === def.rig.grip), true)
-      assert.ok(gltf.meshes[0].primitives[0].attributes.WEIGHTS_0 >= 0)
+      const attributes = gltf.meshes[0].primitives[0].attributes
+      assert.ok(attributes.WEIGHTS_0 >= 0)
+      const gripNode = gltf.nodes.findIndex(n => n.name === def.rig.grip)
+      const gripJoint = gltf.skins[0].joints.indexOf(gripNode)
+      const joints = gltf.bufferViews[gltf.accessors[attributes.JOINTS_0].bufferView]
+      const start = 28 + bytes.readUInt32LE(12) + joints.byteOffset
+      assert.equal(bytes.subarray(start, start + joints.byteLength).includes(gripJoint), isPresenterAvatar(def.id))
       assert.ok(gltf.animations.every(a => a.channels.every(ch => ch.target.path !== 'translation' || ch.target.node === 0)))
     }
   }
@@ -26,6 +32,33 @@ test('character bindings derive from the signed identity and simulator access is
   assert.deepEqual(access({ key: 'discord:' + testPresenter }, false), { assigned: 'thigas', available: ['thigas', 'visitor'] })
   assert.deepEqual(access({ key: 'discord:' + testParticipant }, false), { assigned: 'visitor', available: ['visitor'] })
   assert.equal(access({ key: 'audience:123' }, true).available.length, 4)
+})
+
+test('two Presenters receive exclusive microphone avatars and retain them on reconnect', async t => {
+  const secondPresenter = '123456789012345674'
+  const { base, close } = await startServer({
+    RESENHA_LIVE_PRESENTERS: testPresenter + ',' + secondPresenter,
+    RESENHA_LIVE_LOCAL_CHARACTERS: 'true',
+  })
+  t.after(close)
+  const first = trackedClient(base, discordCookie(testPresenter))
+  const second = trackedClient(base, discordCookie(secondPresenter))
+  const audience = trackedClient(base, discordCookie(testParticipant))
+  t.after(() => [first, second, audience].forEach(actor => actor.client.disconnect()))
+  const a = await first.connect()
+  const b = await second.connect()
+  const visitor = await audience.connect()
+  const avatar = (state, id) => state.roster.people.find(person => person.id === id)?.avatar
+  assert.equal(avatar(a, a.self), 'presenter1')
+  assert.equal(avatar(b, b.self), 'presenter2')
+  assert.equal(visitor.available.includes('presenter1'), false)
+  assert.equal((await audience.request('room:character', 'presenter1')).code, 'BAD_CHARACTER')
+  assert.equal((await first.request('room:character', 'presenter2')).code, 'CHARACTER_TAKEN')
+  first.client.io.engine.close()
+  await eventually(() => second.read.roster.people.some(p => p.id === a.self && !p.connected), 'first presenter did not disconnect')
+  const restored = await first.connect()
+  assert.equal(restored.self, a.self)
+  assert.equal(avatar(restored, a.self), 'presenter1')
 })
 
 test('real actors synchronize authoritative selection, seated reactions, late join, reconnect and stage gestures', async t => {
@@ -66,7 +99,7 @@ test('real actors synchronize authoritative selection, seated reactions, late jo
   assert.equal(recovered.animations.find(([id]) => id === first.self)[1].clip, 'SeatedClap')
   assert.equal((await restored.request('room:seat', { action: 'stand' })).ok, true)
   await eventually(() => heard.get(first.self)?.clip === 'StandUp' || heard.get(first.self)?.clip === 'Idle', 'stand animation missing')
-  assert.equal(presenter.read.roster.people.find(p => p.id === first.self).seatId, null)
+  await eventually(() => presenter.read.roster.people.some(p => p.id === first.self && p.seatId === null), 'seat release did not reach observer')
   await walkTo(presenter, 0, 11.3)
   await walkTo(presenter, 0, 0)
   await walkTo(presenter, 0, -10.35)

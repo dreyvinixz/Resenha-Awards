@@ -1,4 +1,4 @@
-import { clips, characters, defaultCharacter, reactionCooldown, reactions, isCharacter } from '../src/live/characters/catalog.mjs'
+import { clips, characters, defaultCharacter, reactionCooldown, reactions, isCharacter, isPresenterAvatar, presenterAvatars } from '../src/live/characters/catalog.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
 import { wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
@@ -8,9 +8,15 @@ export function characterAccess(env, allowDemo) {
     const [account, id] = pair.trim().split('=')
     if (/^\d{17,20}$/.test(account) && isCharacter(id)) bindings.set('discord:' + account, id)
   }
-  return (who, requestIsLocal) => {
-    const assigned = bindings.get(who.key) ?? defaultCharacter
-    return { assigned, available: allowDemo && requestIsLocal ? Object.keys(characters) : [...new Set([assigned, defaultCharacter])] }
+  return (who, requestIsLocal, taken = () => false) => {
+    const presenter = who.role === 'Presenter'
+    const bound = bindings.get(who.key)
+    const fallback = presenter ? presenterAvatars.find(id => !taken(id)) ?? defaultCharacter : defaultCharacter
+    const assigned = bound && (!isPresenterAvatar(bound) || (presenter && !taken(bound))) ? bound : fallback
+    const outfits = presenter ? presenterAvatars : []
+    const available = allowDemo && requestIsLocal ? Object.keys(characters).filter(id => presenter || !isPresenterAvatar(id))
+      : [...new Set([assigned, ...outfits, defaultCharacter])]
+    return { assigned, available }
   }
 }
 

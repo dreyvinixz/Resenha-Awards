@@ -33,6 +33,8 @@ DESIGNS = {
     'digo': ('211e28', '393039', '242228', 'd0a54a', 'Digo - Ficha de personagem.png'),
     'thigas': ('24262e', '45444c', '202128', 'b42c3f', 'Ficha de Personagem Cyberpunk_ Thigas Mecânico.png'),
     'jota': ('194493', '285db2', '152944', '4f9dff', 'JOTA Cyberpunk Resenha Awards.png'),
+    'presenter1': ('19274b', '2b3f61', '191f33', 'e9ba66', None),
+    'presenter2': ('b7c9d8', 'd8e6eb', '283747', '51b9cc', None),
 }
 DURATIONS = dict(Idle=2400, Walk=760, Turn=360, SitDown=620, SeatedIdle=2600, StandUp=880,
                  Clap=2200, Wave=1700, Speaking=2800, Celebrate=2000)
@@ -59,6 +61,7 @@ def sculpt(design):
         shape(parts, bone, offset, dims, tint, exponent)
 
     armored = design in ('visitor', 'thigas')
+    presenter = design in ('presenter1', 'presenter2')
     add('Hips', (0, .015, .013), (.39, .25, .265), legs)
     add('Hips', (0, .106, -.009), (.405, .065, .29), '393139', .43)
     add('Hips', (0, .106, -.158), (.102, .055, .023), neon, .48)
@@ -69,17 +72,21 @@ def sculpt(design):
         add('Spine', (0, .18, -.183), (.18, .021, .018), neon, .55)
         add('Spine', (0, .12, .153), (.27, .29, .11), legs, .54)
     else:
-        add('Spine', (0, .197, -.141), (.15, .232, .04), 'e1e1d7' if design == 'digo' else '233450')
+        add('Spine', (0, .197, -.141), (.15, .232, .04), 'e1e1d7' if design in ('digo', 'presenter1') else '233450')
         for side in (-1, 1):
             add('Spine', (side * .116, .159, -.146), (.105, .27, .065), coat, .49)
             add('Spine', (side * .204, .057, -.11), (.105, .043, .04), neon, .45)
+    if presenter:
+        # Bow tie and a metallic lapel pin for the ceremony wardrobe.
+        add('Spine', (0, .278, -.178), (.14, .050, .046), neon, .57)
+        add('Spine', (-.14, .222, -.187), (.045, .045, .021), neon, .57)
     if design == 'visitor':
         add('Head', (0, .045, 0), (.37, .375, .335), coat, .54)
         add('Head', (0, .061, -.142), (.318, .134, .12), '122947', .45)
         add('Head', (0, .074, -.203), (.264, .024, .021), neon, .49)
     else:
-        skin = {'digo': 'c48466', 'thigas': 'be8c70', 'jota': 'aa7155'}[design]
-        hair = {'digo': '322130', 'thigas': '654333', 'jota': '28202c'}[design]
+        skin = {'digo': 'c48466', 'thigas': 'be8c70', 'jota': 'aa7155', 'presenter1': 'ba795c', 'presenter2': '884f41'}[design]
+        hair = {'digo': '322130', 'thigas': '654333', 'jota': '28202c', 'presenter1': '241d2b', 'presenter2': '392c33'}[design]
         add('Head', (0, .023, 0), (.292, .322, .291), skin, .71)
         add('Head', (0, .131, .021), (.313, .168, .293), hair, .63)
         add('Head', (.032, .119, -.102), (.251, .104, .133), hair, .57)
@@ -92,6 +99,9 @@ def sculpt(design):
         if design == 'thigas':
             add('Head', (0, .066, -.154), (.275, .077, .064), '272434', .43)
             add('Head', (0, .068, -.187), (.204, .015, .013), neon, .48)
+        if design == 'presenter2':
+            add('Head', (0, .15, .088), (.326, .176, .227), hair, .89)
+            add('Head', (0, .025, -.15), (.101, .016, .02), '283747', .48)
     for suffix, side in [('L', -1), ('R', 1)]:
         add('UpperArm_' + suffix, (side * .019, -.105, 0), (.209, .287, .204), coat)
         add('UpperArm_' + suffix, (side * .03, -.016, .008), (.227, .137, .243), base if armored else coat, .53)
@@ -104,6 +114,11 @@ def sculpt(design):
             add('Shin_' + suffix, (0, -.041, -.098), (.18, .143, .076), coat, .50)
         add('Foot_' + suffix, (0, -.018, -.064), (.206, .119, .297), legs, .55)
         add('Foot_' + suffix, (0, -.057, -.064), (.210, .039, .303), '4b5366', .53)
+    if presenter:
+        # Grip_R follows the hand through the existing skeletal tracks.
+        add('Grip_R', (0, -.028, 0), (.063, .19, .063), '262a35', .44)
+        add('Grip_R', (0, -.101, 0), (.072, .027, .072), neon, .48)
+        add('Grip_R', (0, -.139, 0), (.086, .071, .086), '969ca9', .85)
     return parts
 
 
@@ -111,7 +126,7 @@ def mesh(parts, lite):
     positions, normals, colors, joints, weights, indices = [], [], [], [], [], []
     for bone, center, radius, tint, exponent in parts:
         # The LOD retains the silhouette and all joints while removing small face and costume pieces.
-        if lite and min(radius) < .037 and max(radius) < .17:
+        if lite and bone != NAMES.index('Grip_R') and min(radius) < .037 and max(radius) < .17:
             continue
         rings, slices = (4, 6) if lite else (8, 12)
         start = len(positions)
@@ -142,7 +157,7 @@ def quaternion(x, y, z):
     return (b * c * e + a * d * f, a * d * e - b * c * f, a * c * f + b * d * e, a * c * e - b * d * f)
 
 
-def pose(clip, t):
+def pose(clip, t, presenter=False):
     rot = {name: (0, 0, 0) for name in NAMES}
     base = RIG['Hips'][1][1]
     wave = math.sin(2 * math.pi * t)
@@ -185,6 +200,10 @@ def pose(clip, t):
         rot['UpperArm_L'] = (.25 + wave * .10, 0, -.25)
         rot['ForeArm_L'] = (.53 - wave * .20, 0, -.12)
         rot['Head'] = (wave * .075, wave * .16, 0)
+        if presenter:
+            rot['UpperArm_R'] = (.79 + wave * .045, .34, -.05)
+            rot['ForeArm_R'] = (1.52 + wave * .036, .05, -.34)
+            rot['Hand_R'] = (.67, -.24, -.4)
     return rot, height
 
 
@@ -226,7 +245,7 @@ def write_glb(design, lite):
     animations = []
     for clip, duration in DURATIONS.items():
         steps = 20 if clip in ('Clap', 'SeatedClap', 'Wave', 'SeatedWave') else 12
-        poses = [pose(clip, step / steps) for step in range(steps + 1)]
+        poses = [pose(clip, step / steps, design.startswith('presenter')) for step in range(steps + 1)]
         time = buf.add([step * duration / (1000 * steps) for step in range(steps + 1)], 5126, 'SCALAR', 'f', bounds=True)
         samples, channels = [], []
         tracks = [(i, 'rotation', [quaternion(*rotation[name]) for rotation, _ in poses], 'VEC4')
@@ -269,6 +288,13 @@ def portraits():
         else:
             im = Image.new('RGB', size, '#14182a')
             draw = ImageDraw.Draw(im)
+            if design.startswith('presenter'):
+                draw.ellipse((51, 20, 94, 68), fill='#ba795c' if design == 'presenter1' else '#884f41')
+                draw.rounded_rectangle((26, 71, 117, 130), radius=17, fill='#2b3f61' if design == 'presenter1' else '#d8e6eb')
+                draw.rounded_rectangle((95, 43, 106, 101), radius=5, fill='#969ca9')
+                draw.rectangle((95, 70, 106, 76), fill='#' + neon)
+                im.save(OUT / (design + '.webp'), quality=85, method=6)
+                continue
             draw.rounded_rectangle((31, 25, 113, 121), radius=25, fill='#39526d')
             draw.rounded_rectangle((37, 62, 107, 89), radius=8, fill='#122947')
             draw.rounded_rectangle((43, 72, 101, 79), radius=3, fill='#' + neon)

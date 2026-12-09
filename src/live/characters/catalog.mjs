@@ -12,6 +12,8 @@ export const reactions = /** @type {const} */ ({
 export const reactionCooldown = 2900
 export const defaultCharacter = 'visitor'
 export const seatedHip = 0.51
+export const presenterAvatars = /** @type {const} */ (['presenter1', 'presenter2'])
+export const isPresenterAvatar = key => presenterAvatars.some(id => id === key)
 
 const rig = Object.freeze({ root: 'Hips', head: 'Head', rightHand: 'Hand_R', leftHand: 'Hand_L', grip: 'Grip_R' })
 /**
@@ -39,5 +41,7 @@ export const characters = Object.freeze({
   digo: definition('digo', 'Digo · piloto', '#d0a54a'),
   thigas: definition('thigas', 'Thigas · piloto', '#b42c3f'),
   jota: definition('jota', 'Jota · piloto', '#2964d7'),
+  presenter1: definition('presenter1', 'Apresentador 1', '#e9ba66'),
+  presenter2: definition('presenter2', 'Apresentador 2', '#51b9cc'),
 })
 export const isCharacter = key => typeof key === 'string' && Object.hasOwn(characters, key)

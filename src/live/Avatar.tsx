@@ -105,7 +105,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     root.current.userData.animation = animation.clip
     root.current.userData.character = id
     root.current.userData.avatarLOD = active ? active === lite ? 'low' : 'full' : 'fallback'
-    if (fixture && gl.domElement.dataset.avatarBenchmark !== String(benchmarkCount)) gl.domElement.dataset.avatarBenchmark = String(benchmarkCount)
+    if (fixture && benchmarkCount && gl.domElement.dataset.avatarBenchmark !== String(benchmarkCount)) gl.domElement.dataset.avatarBenchmark = String(benchmarkCount)
     if (name.current) {
       name.current.visible = distance < 24 ** 2
       name.current.position.y = def.height + .19 - sitting * .40
@@ -141,7 +141,7 @@ export function Avatar() {
   const self = useStore(connectionStore, state => state.self)
   const assets = useMemo(() => new CharacterAssets(), [])
   useEffect(() => () => assets.dispose(), [assets])
-  if (benchmarkCount) return <>{fixtures.map((fixture, index) =>
+  if (fixtures.length) return <>{fixtures.map((fixture, index) =>
     <AvatarRig key={index} assets={assets} fixture={fixture} id={fixture.id} />)}</>
 
   const mine = people.find(person => person.id === self)

@@ -6,6 +6,7 @@ import { actor } from './PlayerController'
 import { liveStore } from './state'
 import { avatarAnimation, connectionStore, roomTime } from './multiplayer/connection'
 import { characters, defaultCharacter } from './characters/catalog.mjs'
+import { demoPresenters } from './characters/benchmark'
 import { seatMotion } from './characters/motion'
 import { showStore } from './show/showState'
 import type { CameraShot, Shot } from './show/model'
@@ -18,13 +19,14 @@ const shots: Record<Exclude<Shot, 'sweep' | 'dolly'>, { eye: Vec3; target: Vec3;
   audience: { eye: [-0.72, 3.6, -7.9], target: [0, 1.45, 5.65], fov: 67 },
 }
 
+const presenterPreview = { eye: [0, 2.8, -2.9] as Vec3, target: [0, 2.32, -7.2] as Vec3, fov: 51 }
 const dollyStart = new Vector3(...shots.overview.eye)
 const dollyEnd = new Vector3(...shots.stage.eye)
 const travel = new CatmullRomCurve3([
   new Vector3(-8.9, 5.5, 10.1), new Vector3(-4.1, 4.7, 7.8),
   new Vector3(1.1, 3.85, 5.0), new Vector3(4.8, 3.5, 1.1),
 ])
-const fallbackShot = { shot: 'overview', startedAt: 0, transition: { type: 'cut', ms: 0 }, previous: null } as const
+const fallbackShot = { shot: demoPresenters ? 'stage' : 'overview', startedAt: 0, transition: { type: 'cut', ms: 0 }, previous: null } as const
 const cinematicTarget = new Vector3(0, 3.1, -10.3)
 function easedProgress(elapsed: number, duration: number) {
   const t = MathUtils.clamp(elapsed / duration, 0, 1)
@@ -49,7 +51,7 @@ function officialPose(shot: CameraShot, now: number, motion: boolean, eye: Vecto
     return 56
   }
   const name = shot.shot === 'sweep' ? 'overview' : shot.shot === 'dolly' ? 'stage' : shot.shot
-  const fixed = shots[name]
+  const fixed = demoPresenters ? presenterPreview : shots[name]
   eye.set(...fixed.eye)
   compass.position.copy(eye)
   compass.lookAt(...fixed.target)

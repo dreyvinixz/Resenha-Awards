@@ -219,6 +219,7 @@ const messages: Record<string, string> = {
   OCCUPIED: 'O assento já está ocupado.',
   TOO_FAR: 'Aproxime-se do assento antes de sentar.',
   STAGE_REQUIRED: 'Fique parado em uma marca do palco para iniciar a apresentação.',
+  CHARACTER_TAKEN: 'Este visual já está em uso pelo outro apresentador.',
   BAD_CHARACTER: 'Este personagem não está disponível nesta sessão.',
   TOO_FAST: 'Aguarde alguns instantes antes de repetir a ação.',
   BUSY: 'Aguarde o movimento atual terminar.',

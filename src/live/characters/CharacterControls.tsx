@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { characters, defaultCharacter, reactions } from './catalog.mjs'
+import { characters, defaultCharacter, isPresenterAvatar, reactions } from './catalog.mjs'
 import { connectionStore, reactInRoom, selectCharacter, setPresentationGesture } from '../multiplayer/connection'
 import type { CharacterId, ReactionId } from '../multiplayer/protocol'
 
 const reactionIds = Object.keys(reactions) as ReactionId[]
-const avatarIds = Object.keys(characters)
+const avatarIds = Object.keys(characters).filter(id => !isPresenterAvatar(id))
 
 export function CharacterControls() {
   const [open, setOpen] = useState(false)
@@ -27,7 +27,7 @@ export function CharacterControls() {
     {open && <section id="live-character-panel" aria-label="Personagem e reações">
       {available.length > 1 && <label className="live-character-identity">Personagem
         <select value={id} onChange={event => selectCharacter(event.target.value as CharacterId)}>
-          {available.map(key => <option key={key} value={key}>Avatar {avatarIds.indexOf(key) + 1}</option>)}
+          {available.map(key => <option key={key} value={key}>{isPresenterAvatar(key) ? characters[key].name : 'Avatar ' + (avatarIds.indexOf(key) + 1)}</option>)}
         </select>
       </label>}
       <div className="live-character-reactions">
