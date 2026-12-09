@@ -1,15 +1,23 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
 import { cameraModes, cameras, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
-import { connectionStore, requestCueAdvance, sendShared } from './multiplayer/connection'
+import { connectionStore, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
 import { unlockShowAudio } from './show/audienceMedia'
+import type { LightingSettings } from './lighting/LightingState'
 
 const media = Object.keys(slides) as Slide[]
 const qualityPresets = Object.keys(qualities) as Array<keyof typeof qualities>
 const format = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const prefersReducedMotion = () => reducedMotion.matches
+function subscribeToReducedMotion(change: () => void) {
+  reducedMotion.addEventListener('change', change)
+  return () => reducedMotion.removeEventListener('change', change)
+}
 
 export function ShowControls() {
   const [open, setOpen] = useState(false)
@@ -17,7 +25,11 @@ export function ShowControls() {
   const online = useStore(connectionStore, state => state.status === 'online')
   const role = useStore(connectionStore, state => state.role)
   const canDirect = online && role === 'Director'
-  const cinematic = useStore(showStore, state => state.cinematic)
+  const cameraTransitions = useStore(showStore, state => state.cameraTransitions)
+  const travelling = useStore(showStore, state => state.program?.camera.shot === 'sweep')
+  const systemReduced = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion)
+  const motion = show.lighting.settings.motion
+  const staticTravelling = travelling && (motion === 'reduced' || (motion === 'system' && systemReduced))
   const unlocked = useStore(audioPreferences, state => state.unlocked)
   const volume = useStore(audioPreferences, state => state.volume)
   const exploring = show.camera !== 'official'
@@ -37,8 +49,19 @@ export function ShowControls() {
       {canDirect && <a className="live-desk-link" href="/live/controle/" target="_blank" rel="noopener">Abrir central de direção</a>}
       {role === 'Presenter' && <button className="live-desk-link" type="button" onClick={requestCueAdvance}>Solicitar avanço da cena</button>}
       <label className="live-check">
-        <input type="checkbox" checked={cinematic} onChange={event => showStore.setState({ cinematic: event.target.checked })} />
+        <input type="checkbox" checked={cameraTransitions} onChange={event => showStore.setState({ cameraTransitions: event.target.checked })} />
         Transições da câmera oficial
+      </label>
+      <label>Movimento reduzido
+        <select value={motion} onChange={event => direct({
+          type: 'lightingParameter',
+          value: { key: 'motion', value: event.target.value as LightingSettings['motion'] },
+          at: roomTime(),
+        })}>
+          <option value="system">Preferência do sistema</option>
+          <option value="reduced">Ativado</option>
+          <option value="full">Desativado</option>
+        </select>
       </label>
       <label>Volume local
         <input type="range" min={0} max={1} step={0.05} value={volume} onChange={event => audioPreferences.setState({ volume: event.target.valueAsNumber })} />
@@ -88,7 +111,7 @@ export function ShowControls() {
       <p className="live-help">
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
-          : 'Acompanhando a câmera oficial'}
+          : staticTravelling ? 'Travelling em plano fixo · movimento reduzido' : 'Acompanhando a câmera oficial'}
       </p>
     </footer>
   </>

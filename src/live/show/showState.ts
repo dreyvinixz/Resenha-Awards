@@ -6,7 +6,7 @@ export const showStore = createStore(() => ({
   program: null as Program | null,
   pending: null as Program | null,
   preload: null as string | null,
-  cinematic: true,
+  cameraTransitions: true,
 }))
 export const audioPreferences = createStore(() => ({
   unlocked: false,

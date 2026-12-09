@@ -48,11 +48,12 @@ export function CameraController() {
   const reduce = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
   useFrame(({ camera, size, gl }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
-    const { show: { camera: mode }, seated, seats } = liveStore.getState()
+    const { show, seated, seats } = liveStore.getState()
+    const mode = show.camera
     const dt = Math.min(delta, 0.075)
     const w = work.current
     const narrow = Math.min(1, size.width / size.height / 1.26)
-    const { program, cinematic } = showStore.getState()
+    const { program, cameraTransitions } = showStore.getState()
     const current = program?.camera ?? fallbackShot
     const label = mode === 'official' ? 'official:' + current.shot : 'personal:' + mode
     if (w.announced !== label) {
@@ -61,12 +62,13 @@ export function CameraController() {
     }
     if (mode === 'official') {
       const now = roomTime()
-      const preference = liveStore.getState().show.lighting.settings.motion
-      const motion = cinematic && (preference === 'full' || (preference === 'system' && !reduce.current.matches))
+      const preference = show.lighting.settings.motion
+      const motion = preference === 'full' || (preference === 'system' && !reduce.current.matches)
+      const animateTransitions = cameraTransitions && motion
       let fov = officialPose(current, now, motion, w.desired, w.rotator)
       const transition = current.transition.ms
       const progress = MathUtils.clamp((now - current.startedAt) / Math.max(1, transition), 0, 1)
-      if (motion && transition && current.previous && progress < 1) {
+      if (animateTransitions && transition && current.previous && progress < 1) {
         w.priorLook.copy(w.rotator.quaternion)
         const before = officialPose(current.previous, current.startedAt, motion, w.priorEye, w.rotator)
         const eased = progress * progress * (3 - 2 * progress)
@@ -81,7 +83,7 @@ export function CameraController() {
         w.age = 0
       }
       w.age += dt
-      const joining = motion && program ? Math.min(1, w.age / 0.52) : 1
+      const joining = animateTransitions && program ? Math.min(1, w.age / 0.52) : 1
       const entry = joining * joining * (3 - 2 * joining)
       camera.position.lerpVectors(w.from, w.desired, entry)
       camera.quaternion.slerpQuaternions(w.orientation, w.rotator.quaternion, entry)

@@ -3,7 +3,7 @@ import { direct } from '../state'
 import { roomTime, sendShared } from '../multiplayer/connection'
 import { lightingAudioStore } from './AudioAnalyzer'
 import { lightingPresets, type LightingPreset } from './LightingPresets'
-import { parameterBounds, type LightingSetting, type LightingSettings, type LightingState } from './LightingState'
+import { parameterBounds, type LightingSetting, type LightingState } from './LightingState'
 import { activeLightingPreset } from './LightingTimeline'
 
 const presetKeys = Object.keys(lightingPresets) as LightingPreset[]
@@ -51,13 +51,6 @@ export function LightingControls({ state, canDirect }: { state: LightingState; c
           value={settings[key]} disabled={!canDirect && (key === 'intensity' || key === 'speed')} aria-label={ranges[key]}
           onChange={event => setting({ key, value: event.target.valueAsNumber })} />
       </label>)}
-      <label>Movimento reduzido
-        <select value={settings.motion} onChange={event => setting({ key: 'motion', value: event.target.value as LightingSettings['motion'] })}>
-          <option value="system">Preferência do sistema</option>
-          <option value="reduced">Ativado</option>
-          <option value="full">Desativado</option>
-        </select>
-      </label>
       <label className="live-check">
         <input type="checkbox" checked={settings.reactive}
           onChange={event => setting({ key: 'reactive', value: event.target.checked })} />
