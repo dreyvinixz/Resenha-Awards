@@ -108,22 +108,43 @@ def write(filename, mix, peak):
 
 
 def opening():
-    score = Score(12, 18)
-    score.drum(.07, 'tom', .51, hz=42)
-    score.chord(.075, .72, [36, 43, 55, 63], 'brass', .072)
-    score.sweep(.08, 2.35, .40)
-    score.sweep(7.08, 2.15, .50)
-    score.chord(.08, 2.32, [36, 43, 51, 55, 60], 'strings', .115)
-    for at, notes, length in [(2.35, [36, 43, 55, 63, 67], 2.18), (4.66, [32, 44, 56, 60, 63], 1.46),
-                              (6.23, [34, 46, 58, 62, 65], 1.46), (9.34, [36, 43, 55, 60, 64, 67], 2.45)]:
-        score.chord(at, length, notes, 'brass', .14)
-        score.chord(at, length + .18, [n + 12 for n in notes[2:]], 'strings', .11)
-        score.drum(at, 'kick', .45, hz=44)
-        score.drum(at, 'cym', .27)
-    for at, value in [(2.9, 51), (3.65, 59), (5.42, 56), (6.94, 62), (7.73, 49), (8.34, 52), (8.79, 59), (9.12, 65)]:
-        score.drum(at, 'tom', .32, pan=.18 if at % 1 < .5 else -.20, hz=value)
-    for at, n, span in [(2.51, 67, .7), (3.51, 70, .67), (4.66, 72, 1.29), (6.21, 74, 1.45), (9.42, 79, 2.25)]:
-        score.tone(at, span, n, 'brass', .15, .045)
+    score = Score(12, 223)
+    # A four-note broadcast signature with an immediate hit and an answered second phrase.
+    accents = [
+        (.03, .57, [38, 50, 57, 62, 66, 69]),
+        (.73, .26, [50, 57, 64, 69, 73]),
+        (1.12, .33, [47, 59, 66, 71, 74]),
+        (1.67, .82, [43, 55, 62, 67, 71]),
+        (3.44, .49, [47, 54, 59, 66, 71, 74]),
+        (4.04, .26, [43, 55, 62, 67, 71]),
+        (4.48, .31, [40, 52, 59, 64, 67, 71]),
+        (4.97, .88, [45, 57, 64, 69, 73]),
+        (6.58, .52, [38, 50, 57, 62, 66, 74]),
+        (7.30, .27, [43, 55, 62, 67, 71, 79]),
+        (7.73, .31, [45, 57, 64, 69, 73, 81]),
+        (8.42, 1.33, [38, 50, 57, 62, 66, 69, 74, 81]),
+        (10.36, 1.38, [38, 50, 57, 62, 69, 74]),
+    ]
+    for at, length, notes in accents:
+        score.chord(at, length, notes, 'brass', .121)
+        score.chord(at + .018, length + .15, [n + 12 for n in notes[2:5]], 'strings', .084)
+        score.tone(at, min(length, .44), notes[0] - 12, 'bass', .22)
+    for at in [.025, 1.66, 3.43, 4.96, 6.57, 8.41, 10.35]:
+        score.drum(at, 'kick', .73, hz=46)
+        score.drum(at + .019, 'tom', .34, pan=-.14, hz=70)
+    for at in [.04, 3.43, 6.57, 8.43, 10.37]:
+        score.drum(at, 'cym', .36, pan=.23)
+    for at, pan, hz in [(1.24, .38, 85), (1.43, -.32, 72), (2.62, -.43, 83), (2.84, .38, 76),
+                        (3.05, -.14, 66), (4.71, .33, 83), (4.84, -.36, 72), (5.79, -.4, 87),
+                        (6.01, .39, 79), (6.19, -.16, 60), (7.93, .33, 84), (8.16, -.32, 70)]:
+        score.drum(at, 'tom', .43, pan=pan, hz=hz)
+        score.drum(at + .012, 'snap', .20, pan=-pan)
+    for at, note, length in [(.074, 74, .44), (.73, 78, .30), (1.11, 81, .35), (1.69, 86, .78),
+                             (3.47, 83, .39), (4.08, 81, .29), (4.5, 79, .34), (5.01, 85, .69),
+                             (6.64, 74, .45), (7.33, 79, .25), (7.77, 85, .32), (8.47, 86, 1.21)]:
+        score.tone(at, length, note, 'brass', .176, .03)
+        score.tone(at, min(.29, length), note + 12, 'felt', .064, -.25)
+    score.sweep(7.70, .73, .24)
     return score
 
 

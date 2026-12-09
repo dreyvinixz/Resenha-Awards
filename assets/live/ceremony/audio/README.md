@@ -4,7 +4,7 @@ Esta pasta contém os arquivos usados pelo motor de ensaio. Abra os WAVs em um p
 
 | Arquivo | Uso no ensaio | Duração |
 | --- | --- | ---: |
-| `abertura.wav` | Abertura cinematográfica com metais, subgrave e impacto final | 12 s |
+| `abertura.wav` | Tema de premiação com impacto imediato, assinatura de metais e viradas de percussão | 12 s |
 | `finalistas.wav` | Cards de finalistas, com cordas, toms e ritmo próprio | 16 s |
 | `suspense.wav` | Suspense antes do anúncio | 8 s |
 | `revelacao.wav` | Fanfarra curta em frases sustentadas | 6 s |
