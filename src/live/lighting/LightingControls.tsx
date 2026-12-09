@@ -1,7 +1,7 @@
 import { useStore } from 'zustand'
 import { direct } from '../state'
 import { roomTime, sendShared } from '../multiplayer/connection'
-import { lightingAudio, lightingAudioStore } from './AudioAnalyzer'
+import { lightingAudioStore } from './AudioAnalyzer'
 import { lightingPresets, type LightingPreset } from './LightingPresets'
 import { parameterBounds, type LightingSetting, type LightingSettings, type LightingState } from './LightingState'
 import { activeLightingPreset } from './LightingTimeline'
@@ -22,17 +22,8 @@ function setting(value: LightingSetting) {
 }
 
 function TrackControls() {
-  const { status, bands: levels } = useStore(lightingAudioStore)
-  const playing = status === 'playing'
+  const levels = useStore(lightingAudioStore, state => state.bands)
   return <>
-    <div className="live-track">
-      <button type="button" onClick={() => playing ? lightingAudio.pause() : void lightingAudio.play()} disabled={status === 'loading'}>
-        {playing ? 'Pausar trilha' : 'Reproduzir trilha'}
-      </button>
-      <span role="status">{{
-        idle: 'Trilha de demonstração', loading: 'Carregando…', playing: 'Em reprodução', paused: 'Pausada', error: 'Trilha indisponível',
-      }[status]}</span>
-    </div>
     <div className="live-bands">
       {(Object.keys(bands) as Array<keyof typeof bands>).map(key => <div key={key}>
         <span>{bands[key]}</span>

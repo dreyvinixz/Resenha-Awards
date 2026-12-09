@@ -1,8 +1,11 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
-import { createSeats, lightingKeys, liveSocketPath, move, scheduleTicks, seatReach, slides, wrapAngle } from '../src/live/multiplayer/rules.mjs'
+import { createShowControl } from './show-control.mjs'
+import { nearMark } from '../src/live/show/catalog.mjs'
+import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
 const channel = 'auditorium'
+const controlChannel = 'show-control'
 const defaultGraceMs = 12000
 const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 const localAddress = address => localHosts.has(address) || address === '::ffff:127.0.0.1'
@@ -25,8 +28,6 @@ const localRequest = req => {
   } catch { return false }
 }
 const safeName = name => Array.from(String(name ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()).slice(0, 28).join('') || 'Participante'
-const speedRange = [0.25, 1.8]
-const intensityRange = [0.15, 1.4]
 const axis = value => value === -1 || value === 0 || value === 1
 const q = value => Math.round(value * 1000)
 const reply = (ack, code) => { if (typeof ack === 'function') ack(code ? { ok: false, code } : { ok: true }) }
@@ -45,19 +46,24 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   const participants = new Map()
   const seats = createSeats()
   const seatById = new Map(seats.map(seat => [seat.id, seat]))
-  const startedAt = Date.now()
   let nextId = 1
   let nextGuest = 1
   let tick = 0
   let stateVersion = 0
   let stopTick
-  let presentation = { version: 0, slide: 'logo', cue: { preset: 'reception', startedAt },
-    previous: null, intensity: 1, speed: 1, motionAt: startedAt, motionSeconds: 0 }
-
   const io = new Server(http, {
     path: liveSocketPath, serveClient: false, transports: ['websocket'],
     pingInterval: 10000, pingTimeout: 5000, connectTimeout: 8000, maxHttpBufferSize: 2048,
     allowRequest: (req, callback) => callback(null, currentOrigin(req)),
+  })
+
+  const show = createShowControl({
+    onProgram: (program, preload) => {
+      io.to(channel).emit('room:show', program)
+      io.to(channel).emit('show:preload', preload)
+    },
+    onScheduled: state => io.to(channel).emit('show:scheduled', state),
+    onDesk: state => io.to(controlChannel).emit('show:desk', state),
   })
 
   function guestFromRequest(req) {
@@ -104,7 +110,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
 
   function broadcastRoster() {
     stateVersion++
-    io.to(channel).emit('room:state', roster())
+    io.to([channel, controlChannel]).emit('room:state', roster())
   }
 
   function release(p) {
@@ -148,7 +154,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
         p.yaw = p.seatId ? 0 : input.yaw
       }
       const valid = p.socket && input && !p.seatId && now - p.lastUpdate <= 350
-      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats))
+      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, p.role !== 'Participant'))
     }
     if (changed) broadcastRoster()
     tick++
@@ -158,18 +164,58 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
 
   io.use((socket, next) => {
     const who = identity(socket.request)
-    const code = !who ? 'AUTH_REQUIRED' : !participants.has(who.key) && participants.size >= capacity ? 'ROOM_FULL' : null
+    const control = socket.handshake.auth?.mode === 'control'
+    const code = !who ? 'AUTH_REQUIRED'
+      : control && who.role !== 'Director' ? 'FORBIDDEN'
+      : !control && !participants.has(who.key) && participants.size >= capacity ? 'ROOM_FULL' : null
     if (code) {
       const error = new Error(code)
       error.data = { code, localGuest: guestsEnabled && localRequest(socket.request) }
       return next(error)
     }
     socket.data.who = who
+    socket.data.control = control
     next()
   })
 
+  function connectDesk(socket, who) {
+    let lastClick = -Infinity
+    let lastClock = 0
+    let rateWindow = Date.now()
+    let count = 0
+    socket.use((_, next) => {
+      const now = Date.now()
+      if (now - rateWindow >= 1000) { rateWindow = now; count = 0 }
+      if (++count <= 24) next()
+      else {
+        show.reject(who, 'comando', 'RATE_LIMIT')
+        socket.disconnect()
+      }
+    })
+    const expiration = setTimeout(() => socket.disconnect(), Math.max(0, who.exp - Date.now()))
+    expiration.unref?.()
+    socket.on('disconnect', () => clearTimeout(expiration))
+    socket.on('room:clock', ack => {
+      const now = Date.now()
+      if (typeof ack === 'function' && now - lastClock >= 350 && who.exp > now) {
+        lastClock = now
+        ack(now)
+      }
+    })
+    socket.on('show:command', (request, ack) => {
+      const now = Date.now()
+      if (who.exp <= now) return reply(ack, show.reject(who, 'comando', 'EXPIRED'))
+      if (now - lastClick < 95) return reply(ack, show.reject(who, 'comando', 'TOO_FAST'))
+      lastClick = now
+      reply(ack, show.command(who, request))
+    })
+    socket.join(controlChannel)
+    socket.emit('show:welcome', { desk: show.desk(), roster: roster(), at: Date.now() })
+  }
+
   io.on('connection', socket => {
     const who = socket.data.who
+    if (socket.data.control) return connectDesk(socket, who)
     let p = participants.get(who.key)
     if (p && !p.socket && p.reserveUntil <= Date.now()) { remove(p); p = undefined }
     if (!p && participants.size >= capacity) {
@@ -243,24 +289,15 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     })
 
     socket.on('room:show', (request, ack) => {
-      if (p.role !== 'Director') return reply(ack, 'FORBIDDEN')
       const now = Date.now()
-      if (now - lastShow < 75) return reply(ack, 'TOO_FAST')
+      if (now - lastShow < 75) return reply(ack, show.reject(p, 'ajuste do auditório', 'TOO_FAST'))
       lastShow = now
-      const { key, value } = request ?? {}
-      if (key === 'preset' && lightingKeys.includes(value)) {
-        presentation = { ...presentation, previous: presentation.cue, cue: { preset: value, startedAt: now } }
-      } else if (key === 'slide' && typeof value === 'string' && Object.hasOwn(slides, value)) {
-        presentation = { ...presentation, slide: value }
-      } else if (key === 'intensity' && Number.isFinite(value) && value >= intensityRange[0] && value <= intensityRange[1]) {
-        presentation = { ...presentation, intensity: value }
-      } else if (key === 'speed' && Number.isFinite(value) && value >= speedRange[0] && value <= speedRange[1]) {
-        const phase = presentation.motionSeconds + Math.max(0, now - presentation.motionAt) * presentation.speed / 1000
-        presentation = { ...presentation, speed: value, motionAt: now, motionSeconds: phase }
-      } else return reply(ack, 'BAD_SHOW')
-      presentation.version++
-      io.to(channel).emit('room:show', presentation)
-      reply(ack)
+      reply(ack, show.legacy(p, request))
+    })
+    socket.on('show:command', (_, ack) => reply(ack, show.reject(p, 'comando da central', 'FORBIDDEN')))
+    socket.on('show:request', ack => {
+      const [x, y, z] = p.position
+      reply(ack, show.requestNext(p, y > 1 && nearMark(x, z, 1.45)))
     })
 
     socket.on('room:clock', ack => {
@@ -282,10 +319,12 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     })
 
     socket.join(channel)
-    socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()), presentation })
+    const { program, pending, preload } = show.audience()
+    socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()),
+      presentation: program, pending, preload })
     broadcastRoster()
     stopTick ??= scheduleTicks(hz, step)
   })
 
-  return { guestTicket }
+  return { guestTicket, canDirect: req => identity(req)?.role === 'Director' }
 }

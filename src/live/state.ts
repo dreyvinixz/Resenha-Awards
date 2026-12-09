@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla'
+import { showStore } from './show/showState.ts'
 import { cameras, playerCamera, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
 import { createSeats, seatReach } from './multiplayer/rules.mjs'
 
@@ -91,7 +92,7 @@ export function createLiveStore(layout = seating) {
     frameMs: 0,
     calls: 0,
     triangles: 0,
-    video: 'idle' as 'idle' | 'loading' | 'playing' | 'error',
+    video: 'idle' as 'idle' | 'loading' | 'playing' | 'paused' | 'error',
   }))
 }
 
@@ -99,6 +100,7 @@ export const liveStore = createLiveStore()
 
 export function direct(command: ShowCommand) {
   const { show } = liveStore.getState()
+  if (command.type === 'camera') showStore.setState({ follow: false })
   if (command.type === 'camera' && !playerCamera(command.value) && document.pointerLockElement) {
     document.exitPointerLock()
   }

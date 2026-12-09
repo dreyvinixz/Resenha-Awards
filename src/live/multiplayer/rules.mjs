@@ -1,3 +1,5 @@
+import { nearMark, screenItems } from '../show/catalog.mjs'
+
 /** @typedef {[number, number, number]} Position */
 
 export const liveSocketPath = '/socket.io/live'
@@ -14,9 +16,7 @@ export const stageBack = -16.5
 export const playerSpeed = 3.4
 export const seatReach = 1.06
 export const lightingKeys = /** @type {const} */ (['reception', 'presentation', 'nominees', 'suspense', 'winner', 'music', 'blackout'])
-export const slides = /** @type {const} */ ({
-  logo: 'Logotipo', opening: 'Abertura', category: 'Categoria', gallery: 'Imagens', video: 'Vídeo local',
-})
+export const slides = screenItems
 
 /** @returns {{id:string, row:string, number:number, position:Position, yaw:number, anchor:Position, exit:Position, occupant:string|null}[]} */
 export function createSeats(layout = seating) {
@@ -45,7 +45,8 @@ export function floorHeight(x, z) {
 }
 
 /** @param {number} x @param {number} z @param {number} height @param {readonly {position: readonly number[]}[]} seats */
-export function walkable(x, z, height, seats) {
+export function walkable(x, z, height, seats, privileged = false) {
+  if (!privileged && nearMark(x, z)) return false
   if (Math.abs(x) > room.halfWidth - 0.66 || z < -13.15 || z > room.rear - 0.65) return false
   if (Math.abs(floorHeight(x, z) - height) > 0.25) return false
   if (Math.abs(x) > 7.1 && z < -11.2 && z > -13.15) return false
@@ -53,7 +54,7 @@ export function walkable(x, z, height, seats) {
 }
 
 /** @param {Position} position @param {{forward:number, strafe:number, yaw:number}} input @param {number} dt @param {readonly {position: readonly number[]}[]} seats */
-export function move(position, { forward, strafe, yaw }, dt, seats) {
+export function move(position, { forward, strafe, yaw }, dt, seats, privileged = false) {
   if ((!forward && !strafe) || dt <= 0) return false
   const steps = Math.ceil(dt * 90)
   const distance = dt * playerSpeed / (Math.hypot(forward, strafe) * steps)
@@ -61,11 +62,11 @@ export function move(position, { forward, strafe, yaw }, dt, seats) {
   const dz = (-strafe * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
   const [oldX, , oldZ] = position
   for (let i = 0; i < steps; i++) {
-    if (walkable(position[0] + dx, position[2], position[1], seats)) {
+    if (walkable(position[0] + dx, position[2], position[1], seats, privileged)) {
       position[0] += dx
       position[1] = floorHeight(position[0], position[2])
     }
-    if (walkable(position[0], position[2] + dz, position[1], seats)) {
+    if (walkable(position[0], position[2] + dz, position[1], seats, privileged)) {
       position[2] += dz
       position[1] = floorHeight(position[0], position[2])
     }

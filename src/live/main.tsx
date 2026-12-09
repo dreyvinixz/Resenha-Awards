@@ -5,6 +5,7 @@ import { SceneMessage } from './SceneMessage'
 import { lightingAudio } from './lighting/AudioAnalyzer'
 import { startRoom } from './multiplayer/connection'
 import { ConnectionHud } from './multiplayer/ConnectionHud'
+import { useAudienceMedia } from './show/audienceMedia'
 import './live.css'
 
 const Scene = lazy(() => import('./Scene'))
@@ -18,6 +19,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 function Live() {
   const [lost, setLost] = useState(false)
+  useAudienceMedia(lost)
   useEffect(() => () => lightingAudio.dispose(), [])
   useEffect(() => { if (!lost) return startRoom() }, [lost])
   const onContextLost = useCallback(() => {

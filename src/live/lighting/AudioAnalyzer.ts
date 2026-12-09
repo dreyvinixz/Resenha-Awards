@@ -1,97 +1,63 @@
 import { createStore } from 'zustand/vanilla'
 import { createBeatDetector, damp, measureSpectrum, silentBands, type AudioBands } from './AudioAnalysis.ts'
 
-const trackUrl = '/assets/live/lighting-demo.webm'
-type Playback = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
-
-export const lightingAudioStore = createStore(() => ({
-  status: 'idle' as Playback,
-  bands: { ...silentBands },
-}))
+export const lightingAudioStore = createStore(() => ({ bands: { ...silentBands } }))
 
 class AudioAnalyzer {
-  private graph: {
-    context: AudioContext
-    track: HTMLAudioElement
-    source: MediaElementAudioSourceNode
-    analyzer: AnalyserNode
-    spectrum: Float32Array<ArrayBuffer>
-    wave: Float32Array<ArrayBuffer>
-  } | null = null
+  private context: AudioContext | null = null
+  private analyzer: AnalyserNode | null = null
+  private gain: GainNode | null = null
+  private source: MediaElementAudioSourceNode | null = null
+  private nodes = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
+  private spectrum = new Float32Array(1024)
+  private wave = new Float32Array(2048)
   private bands: AudioBands = { ...silentBands }
   private target: AudioBands = { ...silentBands }
   private detector = createBeatDetector()
   private nextUpdate = 0
   private lastSample = 0
-  private generation = 0
 
-  private handleError = () => {
-    this.dispose()
-    lightingAudioStore.setState({ status: 'error' })
-  }
-
-  private open() {
-    const context = new AudioContext()
-    const track = new Audio()
-    try {
-      const source = context.createMediaElementSource(track)
-      const analyzer = context.createAnalyser()
-      analyzer.fftSize = 2048
-      analyzer.smoothingTimeConstant = 0
-      source.connect(analyzer)
-      analyzer.connect(context.destination)
-      track.loop = true
-      track.volume = 0.57
-      track.preload = 'auto'
-      track.addEventListener('error', this.handleError)
-      track.src = trackUrl
-      this.graph = { context, track, source, analyzer, spectrum: new Float32Array(analyzer.frequencyBinCount),
-        wave: new Float32Array(analyzer.fftSize) }
-      return this.graph
-    } catch (error) {
-      void context.close().catch(() => {})
-      throw error
+  async unlock() {
+    if (!this.context) {
+      this.context = new AudioContext()
+      this.analyzer = this.context.createAnalyser()
+      this.analyzer.fftSize = 2048
+      this.analyzer.smoothingTimeConstant = 0
+      this.gain = this.context.createGain()
+      this.gain.gain.value = 0
+      this.analyzer.connect(this.gain)
+      this.gain.connect(this.context.destination)
     }
+    await this.context.resume()
   }
 
-  async play() {
-    const generation = ++this.generation
-    lightingAudioStore.setState({ status: 'loading' })
-    try {
-      const { context, track } = this.graph ?? this.open()
-      await Promise.all([context.resume(), track.play()])
-      if (generation === this.generation) lightingAudioStore.setState({ status: 'playing' })
-    } catch {
-      if (generation === this.generation) this.handleError()
+  bind(node: HTMLMediaElement | null) {
+    if (!this.context || !this.analyzer) return false
+    let next = node ? this.nodes.get(node) : undefined
+    if (node && !next) {
+      next = this.context.createMediaElementSource(node)
+      this.nodes.set(node, next)
     }
+    if (this.source !== (next ?? null)) {
+      this.source?.disconnect()
+      this.source = next ?? null
+      this.source?.connect(this.analyzer)
+    }
+    return Boolean(next)
   }
 
-  pause() {
-    this.generation++
-    if (!this.graph) return
-    this.graph.track.pause()
-    this.clearSignal()
-    lightingAudioStore.setState({ status: 'paused', bands: { ...silentBands } })
-    void this.graph.context.suspend().catch(() => {})
-  }
-
-  private clearSignal() {
-    Object.assign(this.bands, silentBands)
-    Object.assign(this.target, silentBands)
-    this.detector = createBeatDetector()
-    this.lastSample = 0
-    this.nextUpdate = 0
+  setGain(value: number) {
+    if (this.gain && this.context) this.gain.gain.setTargetAtTime(value, this.context.currentTime, 0.025)
   }
 
   sample(now: number): Readonly<AudioBands> {
-    const graph = this.graph
-    if (!graph || lightingAudioStore.getState().status !== 'playing') return silentBands
+    if (!this.analyzer || !this.context || this.context.state !== 'running') return silentBands
     if (this.lastSample && now - this.lastSample < 1000 / 35) return this.bands
     const dt = this.lastSample ? Math.min((now - this.lastSample) / 1000, 0.18) : 1 / 35
     this.lastSample = now
-    graph.analyzer.getFloatFrequencyData(graph.spectrum)
-    graph.analyzer.getFloatTimeDomainData(graph.wave)
-    measureSpectrum(graph.spectrum, graph.context.sampleRate / graph.analyzer.fftSize, graph.wave, this.target)
+    this.analyzer.getFloatFrequencyData(this.spectrum)
+    this.analyzer.getFloatTimeDomainData(this.wave)
+    measureSpectrum(this.spectrum, this.context.sampleRate / this.analyzer.fftSize, this.wave, this.target)
     this.target.beat = this.detector(this.target.bass, this.target.energy, now / 1000, dt)
     for (const key of ['bass', 'mid', 'treble', 'energy', 'beat'] as const) {
       this.bands[key] = damp(this.bands[key], this.target[key], this.bands[key] < this.target[key] ? 7 : 3.5, dt)
@@ -104,20 +70,17 @@ class AudioAnalyzer {
   }
 
   dispose() {
-    this.generation++
-    const graph = this.graph
-    this.graph = null
-    if (graph) {
-      graph.track.removeEventListener('error', this.handleError)
-      graph.track.pause()
-      graph.track.removeAttribute('src')
-      graph.track.load()
-      graph.source.disconnect()
-      graph.analyzer.disconnect()
-      void graph.context.close().catch(() => {})
-    }
-    this.clearSignal()
-    lightingAudioStore.setState({ status: 'idle', bands: { ...silentBands } })
+    this.source?.disconnect()
+    this.analyzer?.disconnect()
+    this.gain?.disconnect()
+    void this.context?.close().catch(() => {})
+    this.source = this.analyzer = this.gain = this.context = null
+    this.nodes = new WeakMap()
+    Object.assign(this.bands, silentBands)
+    Object.assign(this.target, silentBands)
+    this.detector = createBeatDetector()
+    this.lastSample = this.nextUpdate = 0
+    lightingAudioStore.setState({ bands: { ...silentBands } })
   }
 }
 

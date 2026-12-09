@@ -1,0 +1,42 @@
+import type { LightingCue } from '../lighting/LightingState'
+import type { Slide } from '../configuration'
+import type { ShowCue } from './cues.mjs'
+import { assets, channels, shots, specialEffects } from './catalog.mjs'
+
+export type Channel = typeof channels[number]
+export type AssetId = keyof typeof assets
+export type Shot = keyof typeof shots
+export type Effect = keyof typeof specialEffects
+export type Transition = { type: 'cut' | 'dissolve'; ms: number }
+export interface Track {
+  asset: AssetId | null; at: number; playing: boolean; position: number
+  loop: boolean; volume: number; mute: boolean; fadeMs: number
+}
+export interface CameraShot { shot: Shot; startedAt: number; transition: Transition }
+export interface ShowEvent { id: string; kind: Effect; at: number; until: number }
+export interface Program {
+  version: number; eventId: string; issuedAt: number; startsAt: number; transition: Transition
+  scene: { id: string; name: string; startedAt: number; duration: number | null }
+  slide: Slide; screenAt: number; screenTransition: Transition; screenCopy?: { title: string; subtitle: string }
+  cue: LightingCue; previous: LightingCue | null; lightTransition: Transition
+  intensity: number; speed: number; motionAt: number; motionSeconds: number
+  camera: CameraShot & { previous: CameraShot | null }
+  media: Record<Channel, Track>; effects: ShowEvent[]
+}
+export type Draft = Omit<ShowCue, 'id' | 'name' | 'duration'>
+export interface DeskState {
+  revision: number; auto: boolean; queue: string[]
+  requests: { id: string; presenter: string; name: string; at: number }[]
+  audit: { id: string; at: number; actor: string; action: string; result: string }[]
+  program: Program; pending: Program | null
+}
+export type DeskAction =
+  | { action: 'take'; cueId: string; draft?: Draft }
+  | { action: 'next' | 'stop' }
+  | { action: 'auto'; enabled: boolean }
+  | { action: 'order'; order: string[] }
+  | { action: 'approve' | 'dismiss'; requestId: string }
+  | { action: 'camera'; shot: Shot; transitionMs: number }
+  | { action: 'effect'; kind: Effect; duration: number }
+  | { action: 'media'; channel: Channel; op: 'play' | 'pause' | 'restart' | 'seek' | 'loop' | 'mute' | 'volume' | 'fade' | 'load'; value?: number | boolean | AssetId }
+export type DeskRequest = DeskAction & { id: string; revision: number }

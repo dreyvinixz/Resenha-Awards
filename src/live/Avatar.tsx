@@ -68,7 +68,7 @@ function AvatarRig({ kit, person }: { kit: Assets; person?: Person }) {
   const name = useRef<Sprite>(null)
   const remote = useRef<AvatarPose>({ x: 0, y: 0, z: 0, yaw: 0, moving: 0, seated: false, visible: false })
   const gait = useRef(0)
-  const label = useMemo(() => person ? nameTexture(person.name) : null, [person?.name])
+  const label = useMemo(() => person ? nameTexture(person.name + (person.role === 'Presenter' ? ' · Presenter' : '')) : null, [person?.name, person?.role])
   useEffect(() => () => label?.dispose(), [label])
   useFrame(({ camera }, delta) => {
     const pose = remote.current

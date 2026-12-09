@@ -1,0 +1,354 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { io, type Socket } from 'socket.io-client'
+import { lightingPresets } from '../lighting/LightingPresets'
+import { learnClock, roomTime, seedClock } from '../multiplayer/connection'
+import type { ClientEvents, Roster, ServerEvents } from '../multiplayer/protocol'
+import { liveSocketPath } from '../multiplayer/rules.mjs'
+import { assets, channels, effectDurations, screenItems, shots, specialEffects } from './catalog.mjs'
+import { cueMap, showCues, type ShowCue } from './cues.mjs'
+import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Shot, Track } from './model'
+import { Monitor } from './monitor'
+import { mediaPosition } from './timing.mjs'
+import './desk.css'
+
+type Send = (action: DeskAction) => Promise<boolean>
+const channelNames = { video: 'Áudio do vídeo', music: 'Trilha sonora', sfx: 'Efeitos sonoros', ambience: 'Áudio ambiente' }
+const reasons: Record<string, string> = {
+  BUSY: 'Há uma entrada agendada. Aguarde a transição.',
+  DUPLICATE: 'O comando já foi recebido.',
+  STALE: 'A central já recebeu uma revisão mais recente. Tente de novo.',
+  FORBIDDEN: 'Sua sessão não tem acesso à direção.',
+  BAD_SHOW: 'O servidor rejeitou os valores do comando.',
+  TOO_FAST: 'Aguarde um instante antes de repetir a ação.',
+}
+const catalogKeys = Object.keys(assets) as AssetId[]
+const available = (channel: Channel) => catalogKeys.filter(id => assets[id].channel === channel)
+const timeLabel = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour12: false })
+const initialDraft = (cue: ShowCue): Draft => {
+  const { id, name, duration, ...draft } = cue
+  return { ...draft, tracks: { ...draft.tracks } }
+}
+
+function Fields({ value, update }: { value: Draft; update: (draft: Draft) => void }) {
+  const set = <K extends keyof Draft>(key: K, item: Draft[K]) => update({ ...value, [key]: item })
+  return <div className="desk-fields">
+    <label>Telão
+      <select value={value.screen} onChange={event => {
+        const item = event.target.value as Draft['screen']
+        update({ ...value, screen: item, copy: item === 'text' ? value.copy : undefined, tracks: item === 'video' ? { ...value.tracks, video: value.tracks.video ?? 'clip' } : value.tracks })
+      }}>
+        {Object.entries(screenItems).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>
+    {value.screen === 'text' && <>
+      <label>Título do telão<input type="text" maxLength={65} value={value.copy?.title ?? ''}
+        onChange={event => set('copy', { title: event.target.value, subtitle: value.copy?.subtitle ?? '' })} /></label>
+      <label>Subtítulo do telão<input type="text" maxLength={96} value={value.copy?.subtitle ?? ''}
+        onChange={event => set('copy', { title: value.copy?.title ?? '', subtitle: event.target.value })} /></label>
+    </>}
+    <label>Iluminação
+      <select value={value.light} onChange={event => set('light', event.target.value as Draft['light'])}>
+        {Object.entries(lightingPresets).map(([id, item]) => <option key={id} value={id}>{item.title}</option>)}
+      </select>
+    </label>
+    <label>Intensidade
+      <input type="number" min={0.15} max={1.4} step={0.05} value={value.intensity} onChange={event => set('intensity', event.target.valueAsNumber)} />
+    </label>
+    <label>Velocidade da luz
+      <input type="number" min={0.25} max={1.8} step={0.05} value={value.speed} onChange={event => set('speed', event.target.valueAsNumber)} />
+    </label>
+    <label>Câmera oficial
+      <select value={value.camera} onChange={event => set('camera', event.target.value as Shot)}>
+        {Object.entries(shots).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+    <label>Efeito
+      <select value={value.effect ?? ''} onChange={event => set('effect', (event.target.value || undefined) as Effect | undefined)}>
+        <option value="">Sem efeito</option>
+        {Object.entries(specialEffects).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+    <label>Transição
+      <select value={value.transition} onChange={event => set('transition', event.target.value as Draft['transition'])}>
+        <option value="dissolve">Dissolver</option><option value="cut">Corte</option>
+      </select>
+    </label>
+    <label>Transição (ms)
+      <input type="number" min={0} max={2500} step={50} disabled={value.transition === 'cut'}
+        value={value.transitionMs} onChange={event => set('transitionMs', event.target.valueAsNumber)} />
+    </label>
+    {channels.map(channel => <label key={channel}>{channelNames[channel]}
+      <select value={value.tracks[channel] ?? ''} onChange={event => {
+        const tracks = { ...value.tracks }
+        if (event.target.value) tracks[channel] = event.target.value as AssetId
+        else delete tracks[channel]
+        update({ ...value, tracks })
+      }}>
+        <option value="">Sem mídia</option>
+        {available(channel).map(id => <option key={id} value={id}>{assets[id].title}</option>)}
+      </select>
+    </label>)}
+  </div>
+}
+
+function MixerRow({ channel, track, send, busy, now }: {
+  channel: Channel; track: Track; send: Send; busy: boolean; now: number
+}) {
+  const [seek, setSeek] = useState('')
+  const [fadeDraft, setFadeDraft] = useState<number | null>(null)
+  const duration = track.asset ? assets[track.asset].duration : 0
+  const position = mediaPosition(track, now, duration)
+  const playing = track.playing && (track.loop || position < duration)
+  const fire = (op: 'play' | 'pause' | 'restart' | 'seek' | 'loop' | 'mute' | 'volume' | 'fade' | 'load', value?: number | boolean | AssetId) =>
+    void send({ action: 'media', channel, op, value })
+  return <section className="desk-strip" aria-label={channelNames[channel]}>
+    <label><strong>{channelNames[channel]}</strong>
+      <select aria-label={'Mídia ' + channelNames[channel]} disabled={busy} value={track.asset ?? ''}
+        onChange={event => fire('load', event.target.value as AssetId)}>
+        <option value="" disabled>Selecione a mídia</option>
+        {available(channel).map(id => <option key={id} value={id}>{assets[id].title}</option>)}
+      </select>
+    </label>
+    <span className="desk-time" data-position={position.toFixed(3)}>{position.toFixed(2)} / {duration.toFixed(1)} s</span>
+    <div className="desk-group">
+      <button type="button" disabled={busy || !track.asset} onClick={() => fire(playing ? 'pause' : 'play')}>{playing ? 'Pausar' : 'Reproduzir'}</button>
+      <button type="button" disabled={busy || !track.asset} onClick={() => fire('restart')}>Reiniciar</button>
+      <button type="button" disabled={busy} aria-pressed={track.mute} onClick={() => fire('mute', !track.mute)}>Mute</button>
+      <label className="desk-inline"><input type="checkbox" disabled={busy || !track.asset} checked={track.loop}
+        onChange={event => fire('loop', event.target.checked)} /> Repetir</label>
+    </div>
+    <div className="desk-group">
+      <input aria-label={'Posição em segundos ' + channelNames[channel]} type="number" min={0} max={duration} step={0.1}
+        value={seek} placeholder="0,0 s" onChange={event => setSeek(event.target.value)} />
+      <button type="button" disabled={busy || !track.asset || !seek || !Number.isFinite(Number(seek)) || Number(seek) < 0 || Number(seek) > duration}
+        onClick={() => fire('seek', Number(seek))}>Buscar</button>
+      <label className="desk-inline">Volume
+        <input key={track.volume} type="range" min={0} max={1} step={0.02} defaultValue={track.volume} disabled={busy}
+          onPointerUp={event => fire('volume', event.currentTarget.valueAsNumber)}
+          onKeyUp={event => fire('volume', event.currentTarget.valueAsNumber)} />
+        <output>{Math.round(track.volume * 100)}%</output>
+      </label>
+    </div>
+    <div className="desk-group">
+      <label className="desk-inline">Fade do canal (ms)
+        <input aria-label={'Fade ' + channelNames[channel]} type="number" min={0} max={2500} step={50}
+          value={fadeDraft ?? track.fadeMs} onChange={event => setFadeDraft(event.target.valueAsNumber)} />
+      </label>
+      <button type="button" disabled={busy || fadeDraft === null || !Number.isFinite(fadeDraft) || fadeDraft < 0 || fadeDraft > 2500}
+        onClick={() => { if (fadeDraft !== null) fire('fade', fadeDraft); setFadeDraft(null) }}>Aplicar fade</button>
+    </div>
+  </section>
+}
+
+function Desk() {
+  const socket = useRef<Socket<ServerEvents, ClientEvents> | null>(null)
+  const live = useRef<DeskState | null>(null)
+  const [desk, setDesk] = useState<DeskState | null>(null)
+  const [roster, setRoster] = useState<Roster | null>(null)
+  const [latency, setLatency] = useState<number | null>(null)
+  const [status, setStatus] = useState('Conectando')
+  const [message, setMessage] = useState('')
+  const [pendingRequest, setPending] = useState(false)
+  const [now, setNow] = useState(Date.now)
+  const [selection, select] = useState('opening')
+  const [draft, setDraft] = useState(() => initialDraft(showCues[1]))
+  const [fx, setFx] = useState<Effect>('confetti')
+  const [officialShot, setOfficialShot] = useState<Shot>('stage')
+  const [cameraTransition, setCameraTransition] = useState(900)
+  const cue = cueMap.get(selection) ?? showCues[1]
+  const online = status === 'Conectado'
+  const pending = desk?.pending
+  const program = desk?.program
+  const busy = !online || !desk || Boolean(pending) || pendingRequest
+
+  function choose(id: string) {
+    const next = cueMap.get(id)
+    if (next) { select(id); setDraft(initialDraft(next)) }
+  }
+
+  useEffect(() => {
+    const connection: Socket<ServerEvents, ClientEvents> = io({
+      path: liveSocketPath, transports: ['websocket'], auth: { mode: 'control' },
+      reconnectionDelay: 500, autoConnect: false,
+    })
+    let clockTimer: ReturnType<typeof setInterval> | undefined
+    let first = true
+    const clock = () => {
+      const sent = Date.now()
+      connection.timeout(1500).emit('room:clock', (error, serverTime) => {
+        if (!error) setLatency(Math.round(learnClock(serverTime, sent)))
+      })
+    }
+    const receive = (snapshot: DeskState) => {
+      live.current = snapshot
+      setDesk(snapshot)
+    }
+    socket.current = connection
+    connection.on('show:welcome', welcome => {
+      seedClock(welcome.at)
+      receive(welcome.desk)
+      setRoster(welcome.roster)
+      setStatus('Conectado')
+      if (first) {
+        first = false
+        const order = welcome.desk.queue
+        choose(order[order.indexOf(welcome.desk.program.scene.id) + 1] ?? order[0])
+      }
+      clearInterval(clockTimer)
+      clock()
+      clockTimer = setInterval(clock, 1200)
+    })
+    connection.on('show:desk', receive)
+    connection.on('room:state', setRoster)
+    connection.on('connect_error', error =>
+      setStatus(error.data?.code === 'FORBIDDEN' || error.data?.code === 'AUTH_REQUIRED' ? 'Acesso negado' : 'Reconectando'))
+    connection.on('disconnect', reason => {
+      clearInterval(clockTimer)
+      setStatus(reason === 'io server disconnect' ? 'Sessão encerrada' : 'Reconectando')
+    })
+    connection.connect()
+    const timeline = setInterval(() => setNow(roomTime()), 150)
+    return () => {
+      clearInterval(timeline)
+      clearInterval(clockTimer)
+      connection.removeAllListeners()
+      connection.disconnect()
+      socket.current = null
+    }
+  }, [])
+
+  const send: Send = async action => {
+    if (!socket.current?.connected || !live.current || pendingRequest) return false
+    setPending(true)
+    setMessage('')
+    try {
+      const result = await socket.current.timeout(2600).emitWithAck('show:command', {
+        ...action, revision: live.current.revision, id: crypto.randomUUID(),
+      })
+      if (!result.ok) setMessage(reasons[result.code] ?? 'Comando rejeitado pela sala.')
+      return result.ok
+    } catch {
+      setMessage('Sem confirmação do servidor.')
+      return false
+    } finally { setPending(false) }
+  }
+
+  const advance = (from: string) => {
+    const order = desk?.queue ?? []
+    const next = order[order.indexOf(from) + 1]
+    if (next) choose(next)
+  }
+
+  const take = async () => {
+    if (await send({ action: 'take', cueId: cue.id, draft })) advance(cue.id)
+  }
+
+  const reorder = (index: number, direction: number) => {
+    if (!desk) return
+    const next = index + direction
+    if (next < 0 || next >= desk.queue.length) return
+    const order = [...desk.queue]
+    ;[order[index], order[next]] = [order[next], order[index]]
+    void send({ action: 'order', order })
+  }
+
+  const clip: Track | null = draft.tracks.video ? {
+    asset: draft.tracks.video, at: now, position: 0, playing: false, loop: true, mute: true, volume: 0, fadeMs: 0,
+  } : null
+
+  return <main className="desk">
+    <header className="desk-top">
+      <div><a href="/live/">Resenha Awards</a><h1>Central de direção</h1></div>
+      <div className="desk-connection">
+        <span data-online={roster?.people.filter(person => person.connected).length ?? 0}>{roster?.people.filter(person => person.connected).length ?? 0} no auditório</span>
+        <span role="status" data-state={status}>{status} · {latency === null ? 'relógio pendente' : latency + ' ms RTT'}</span>
+      </div>
+    </header>
+    <div className="desk-layout">
+      <aside className="desk-queue">
+        <div className="desk-heading"><h2>Fila de cenas</h2><label className="desk-inline">
+          <input type="checkbox" checked={Boolean(desk?.auto)} disabled={busy} onChange={event => void send({ action: 'auto', enabled: event.target.checked })} />
+          Sequencial
+        </label></div>
+        <ol>
+          {(desk?.queue ?? showCues.map(item => item.id)).map((id, index, list) => <li key={id}
+            className={id === selection ? 'desk-selected' : ''} data-on-air={program?.scene.id === id}>
+            <button type="button" className="desk-cue" aria-pressed={id === selection} onClick={() => choose(id)}>
+              <span>{cueMap.get(id)?.name}</span>
+            </button>
+            <button type="button" aria-label={'Subir ' + cueMap.get(id)?.name} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
+            <button type="button" aria-label={'Descer ' + cueMap.get(id)?.name} disabled={busy || index === list.length - 1} onClick={() => reorder(index, 1)}>↓</button>
+          </li>)}
+        </ol>
+        <div className="desk-take">
+          <button type="button" title="Preparar a próxima cena no Preview" disabled={busy || desk?.queue.at(-1) === selection} onClick={() => advance(selection)}>NEXT</button>
+          <button type="button" className="desk-hot" disabled={busy} onClick={() => void take()}>TAKE</button>
+          <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
+        </div>
+        <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : '')}</p>
+        <h2>Solicitações do palco</h2>
+        {desk?.requests.length ? desk.requests.map(request => <div className="desk-request" key={request.id}>
+          <strong>{request.name}</strong><span> solicita avanço</span>
+          <div className="desk-group">
+            <button type="button" disabled={busy} onClick={() => void send({ action: 'approve', requestId: request.id })}>Autorizar</button>
+            <button type="button" disabled={busy} onClick={() => void send({ action: 'dismiss', requestId: request.id })}>Dispensar</button>
+          </div>
+        </div>) : <p>Nenhuma solicitação</p>}
+      </aside>
+      <section className="desk-main">
+        <div className="desk-monitors">
+          <section className="desk-monitor desk-preview">
+            <header><b>PREVIEW</b><h2>{cue.name}</h2></header>
+            <Monitor slide={draft.screen} track={clip} startedAt={now} copy={draft.copy} preview />
+            <p>{lightingPresets[draft.light].title} · {shots[draft.camera]}</p>
+          </section>
+          <section className="desk-monitor desk-program" data-revision={program?.version} data-cue={program?.scene.id}>
+            <header><b>PROGRAM</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
+            {program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy} /> : <div className="desk-feed" />}
+            <p>{program ? `${lightingPresets[program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
+          </section>
+        </div>
+        <section className="desk-card">
+          <h2>Preparar Preview</h2>
+          <Fields value={draft} update={setDraft} />
+        </section>
+        <section className="desk-card">
+          <h2>Câmera e efeitos ao vivo</h2>
+          <div className="desk-group">
+            <label>Plano oficial
+              <select value={officialShot} onChange={event => setOfficialShot(event.target.value as Shot)}>
+                {Object.entries(shots).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label>Transição (ms)
+              <input type="number" min={0} max={2500} step={50} value={cameraTransition} onChange={event => setCameraTransition(event.target.valueAsNumber)} />
+            </label>
+            <button type="button" disabled={busy} onClick={() => void send({ action: 'camera', shot: officialShot, transitionMs: cameraTransition })}>Transmitir câmera</button>
+            <label>Efeito temporário
+              <select value={fx} onChange={event => setFx(event.target.value as Effect)}>
+                {Object.entries(specialEffects).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={busy} onClick={() => void send({ action: 'effect', kind: fx, duration: effectDurations[fx] })}>Disparar efeito</button>
+          </div>
+        </section>
+        <section className="desk-card">
+          <h2>Mídia e áudio ao vivo</h2>
+          <div className="desk-mixer">{program && channels.map(channel =>
+            <MixerRow key={channel} channel={channel} track={program.media[channel]} send={send} busy={busy} now={now} />)}</div>
+        </section>
+        <section className="desk-card">
+          <h2>Registro de operações</h2>
+          <ol className="desk-log">
+            {[...(desk?.audit ?? [])].reverse().map(item => <li key={item.id}>
+              <time>{timeLabel(item.at)}</time><span>{item.actor}</span><span>{item.action}</span><b data-ok={item.result === 'OK'}>{item.result}</b>
+            </li>)}
+          </ol>
+        </section>
+      </section>
+    </div>
+  </main>
+}
+
+createRoot(document.getElementById('root')!).render(<Desk />)

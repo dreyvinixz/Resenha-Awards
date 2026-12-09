@@ -8,6 +8,8 @@ import { series } from '../geometry'
 import { Stage } from '../Stage'
 import { liveStore } from '../state'
 import { roomTime } from '../multiplayer/connection'
+import { effectWeight } from '../show/effects'
+import { showStore } from '../show/showState'
 import { damp, silentBands, type AudioBands } from './AudioAnalysis'
 import { lightingAudio } from './AudioAnalyzer'
 import { makeHalo, makeLightGeometry } from './LightBeam'
@@ -218,7 +220,9 @@ export function LightingController() {
         mixFrame(frame, frame, r.backToPresentation, amount)
       }
     }
-    const cross = cueBlend(now - cue.startedAt)
+    const program = showStore.getState().program
+    const duration = program?.lightTransition.ms ?? 1850
+    const cross = duration ? cueBlend((now - cue.startedAt) * 1850 / duration) : 1
     evaluate(cue, r.target)
     if (r.cue !== cue) {
       if (r.cue) mixFrame(r.origin, r.current, r.current, 1)
@@ -228,6 +232,24 @@ export function LightingController() {
     }
     mixFrame(r.current, r.origin, r.target, cross)
     const frame = r.current
+    const dark = effectWeight(program, 'blackout', now)
+    const gold = effectWeight(program, 'gold', now)
+    const emphasis = effectWeight(program, 'highlight', now)
+    if (gold || dark) {
+      if (gold) {
+        r.base.set('#ffcc84')
+        frame.colors.key.lerp(r.base, gold * 0.85)
+        frame.colors.left.lerp(r.base, gold * 0.72)
+        frame.colors.right.lerp(r.base, gold * 0.72)
+      }
+      frame.ambient = Math.max(0.22, frame.ambient * (1 - dark * 0.87))
+      frame.audience *= 1 - dark * 0.95
+      frame.side *= 1 - dark
+      frame.atmosphere *= 1 - dark
+      frame.architecture *= 1 - dark
+      frame.stair *= 1 - dark * 0.84
+    }
+    frame.key *= (1 - dark) * (1 + emphasis * 0.34 + gold * 0.21)
     ambient.current.color.copy(frame.colors.ambient)
     ambient.current.intensity = frame.ambient
     fill.current.color.copy(frame.colors.ambient)

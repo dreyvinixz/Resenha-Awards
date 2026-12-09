@@ -1,15 +1,39 @@
 import type { Slide } from './configuration'
+import { showVisuals } from './show/catalog.mjs'
 
 export const stageMedia = {
   logo: '/assets/Logo%20Neon%20RESENHA%20AWARDS.png',
-  images: ['/assets/live/noite-azul.webp', '/assets/live/noite-dourada.webp'],
-  video: '/assets/live/vinheta.webm',
   opening: { eyebrow: 'RESENHA AWARDS 2026', title: 'Boa noite, Resenha!', subtitle: 'A cerimônia vai começar.' },
   category: { eyebrow: 'CATEGORIA DEMONSTRATIVA', title: 'Momento da Resenha', subtitle: 'Prévia da apresentação' },
+  text: { eyebrow: 'RESENHA AWARDS', title: 'E o prêmio vai para…', subtitle: 'Demonstração · Aguarde a revelação' },
+  waiting: { eyebrow: 'INTERVALO', title: 'Voltamos em breve', subtitle: 'Resenha Awards 2026' },
+  presenters: { eyebrow: 'NO PALCO', title: 'Apresentadores', subtitle: 'Bem-vindos à cerimônia virtual' },
+  finalists: { eyebrow: 'FINALISTAS DEMONSTRATIVOS', title: 'Neon · Horizonte · Aurora', subtitle: 'Nomes fictícios para ensaio técnico' },
+  winner: { eyebrow: 'REVELAÇÃO DEMONSTRATIVA', title: 'Aurora', subtitle: 'Exemplo de premiação' },
+  closing: { eyebrow: 'RESENHA AWARDS 2026', title: 'Até a próxima!', subtitle: 'Obrigado por participar da cerimônia' },
+}
+
+export function createScreenAssets(dirty: () => void) {
+  const logo = new Image()
+  const gallery = showVisuals.images.map(() => new Image())
+  const strip = new Image()
+  const images = [logo, ...gallery, strip]
+  images.forEach(image => { image.onload = dirty })
+  logo.src = stageMedia.logo
+  return {
+    logo, gallery, strip,
+    ensure(slide: Slide) {
+      if (slide === 'gallery' || slide === 'image') gallery.forEach((image, index) => {
+        if (!image.src) image.src = showVisuals.images[index]
+      })
+      if (slide === 'gif' && !strip.src) strip.src = showVisuals.gifStrip
+    },
+    dispose() { images.forEach(image => { image.onload = null }) },
+  }
 }
 
 export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, time: number,
-  logo: HTMLImageElement, gallery: HTMLImageElement[], video: HTMLVideoElement) {
+  { logo, gallery, strip }: ReturnType<typeof createScreenAssets>, video: HTMLVideoElement | null, custom?: { title: string; subtitle: string }) {
   const { width, height } = ctx.canvas
   ctx.fillStyle = '#0b1027'
   ctx.fillRect(0, 0, width, height)
@@ -21,10 +45,15 @@ export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, time: nu
   ctx.fillRect(0, 0, width, height)
 
   const visual = slide === 'gallery' ? gallery[Math.floor(time / 4) % gallery.length]
-    : slide === 'video' && video.readyState >= 2 ? video : null
-  if (visual instanceof HTMLVideoElement || visual?.naturalWidth) {
+    : slide === 'image' ? gallery[0] : slide === 'video' && video && video.readyState >= 2 ? video : null
+  if (slide === 'gif' && strip.naturalWidth) {
+    const frame = Math.floor(time / 0.14) % 8
+    const cellWidth = strip.naturalWidth / 4
+    const cellHeight = strip.naturalHeight / 2
+    ctx.drawImage(strip, (frame % 4) * cellWidth, Math.floor(frame / 4) * cellHeight, cellWidth, cellHeight, 0, 0, width, height)
+  } else if (visual instanceof HTMLVideoElement || visual?.naturalWidth) {
     ctx.drawImage(visual, 0, 0, width, height)
-  } else if (slide === 'video' || slide === 'gallery') {
+  } else if (slide === 'video' || slide === 'gallery' || slide === 'image' || slide === 'gif') {
     ctx.font = '500 37px Arial'
     ctx.textAlign = 'center'
     ctx.fillStyle = '#cdd8f9'
@@ -62,16 +91,16 @@ export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, time: nu
       ctx.font = '500 23px Arial'
       ctx.fillText('C E R I M Ô N I A   V I R T U A L', width / 2, 361)
     } else {
-      const copy = stageMedia[slide]
+      const copy = slide === 'text' && custom ? { ...stageMedia.text, ...custom } : stageMedia[slide]
       ctx.fillStyle = '#ecc598'
       ctx.font = '600 24px Arial'
       ctx.fillText(copy.eyebrow, width / 2, 112)
       ctx.font = 'bold 70px Georgia'
       ctx.fillStyle = '#ffe3b4'
-      ctx.fillText(copy.title, width / 2, 228)
+      ctx.fillText(copy.title, width / 2, 228, width - 135)
       ctx.font = '400 26px Arial'
       ctx.fillStyle = '#c8cbe8'
-      ctx.fillText(copy.subtitle, width / 2, 296)
+      ctx.fillText(copy.subtitle, width / 2, 296, width - 145)
     }
   }
   ctx.fillStyle = 'rgba(1,5,16,.14)'

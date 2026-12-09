@@ -7,6 +7,7 @@ import { CameraController } from './CameraController'
 import { qualities } from './configuration'
 import { LightingController } from './lighting/LightingController'
 import { actor, PlayerController } from './PlayerController'
+import { ShowEffects } from './show/ShowEffects'
 import { Seating } from './Seating'
 import { liveStore } from './state'
 import { SceneMessage } from './SceneMessage'
@@ -59,6 +60,7 @@ export default function Scene({ onContextLost }: { onContextLost: () => void }) 
     <LightingController />
     <Seating />
     <Avatar />
+    <ShowEffects />
     <PlayerController />
     <CameraController />
     <Runtime onContextLost={onContextLost} />

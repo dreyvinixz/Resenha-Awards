@@ -1,0 +1,294 @@
+import { randomUUID } from 'node:crypto'
+import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
+import { cueMap, showCues } from '../src/live/show/cues.mjs'
+import { mediaPosition } from '../src/live/show/timing.mjs'
+import { lightingKeys } from '../src/live/multiplayer/rules.mjs'
+
+const allowed = (catalog, value) => typeof value === 'string' && Object.hasOwn(catalog, value)
+const inRange = (number, min, max) => Number.isFinite(number) && number >= min && number <= max
+const range = (key, n) => key === 'speed' ? inRange(n, 0.25, 1.8) : inRange(n, 0.15, 1.4)
+const cleanId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{12,64}$/.test(value)
+const leadMs = 430
+const volumes = { video: 0.68, music: 0.50, sfx: 0.68, ambience: 0.28 }
+const fade = (type, ms) => ({ type, ms: type === 'cut' ? 0 : ms })
+const track = (channel, asset, at, mix) => ({
+  asset: asset || null, at, playing: Boolean(asset), position: 0,
+  loop: Boolean(asset && (channel === 'music' || channel === 'ambience')),
+  volume: mix?.volume ?? volumes[channel], mute: mix?.mute ?? false, fadeMs: mix?.fadeMs ?? 650,
+})
+const phaseAt = (program, at) => program.motionSeconds + Math.max(0, at - program.motionAt) * program.speed / 1000
+
+function initial(at) {
+  const camera = { shot: 'overview', startedAt: at, previous: null, transition: fade('cut', 0) }
+  return {
+    version: 0, eventId: randomUUID(), issuedAt: at, startsAt: at, transition: fade('cut', 0),
+    scene: { id: 'reception', name: 'Recepção', startedAt: at, duration: null },
+    slide: 'logo', screenAt: at, screenTransition: fade('cut', 0),
+    cue: { preset: 'reception', startedAt: at }, previous: null, lightTransition: fade('dissolve', 1850),
+    intensity: 1, speed: 1, motionAt: at, motionSeconds: 0, camera,
+    media: Object.fromEntries(channels.map(channel => [channel, track(channel, null, at)])), effects: [],
+  }
+}
+
+function changeCamera(program, shot, at, transition) {
+  const { previous, ...prior } = program.camera
+  return { shot, startedAt: at, transition, previous: prior }
+}
+
+function light(program, preset, at, transition) {
+  return { cue: { preset, startedAt: at }, previous: program.cue, lightTransition: transition }
+}
+
+function effect(program, kind, duration, at) {
+  const effects = program.effects.filter(item => item.until > at && item.kind !== kind)
+  effects.push({ id: randomUUID(), kind, at, until: at + duration })
+  return effects
+}
+
+const validText = (value, max) => typeof value === 'string' && value.length <= max && !/[\p{C}]/u.test(value)
+
+function validDraft(draft) {
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false
+  const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy']
+  if (Object.keys(draft).some(key => !keys.includes(key))) return false
+  return allowed(screenItems, draft.screen) && lightingKeys.includes(draft.light)
+    && range('intensity', draft.intensity) && range('speed', draft.speed) && allowed(shots, draft.camera)
+    && (draft.copy === undefined || (draft.screen === 'text' && draft.copy && typeof draft.copy === 'object'
+      && Object.keys(draft.copy).length === 2 && validText(draft.copy.title, 65) && validText(draft.copy.subtitle, 96)))
+    && (draft.effect == null || allowed(specialEffects, draft.effect))
+    && ['cut', 'dissolve'].includes(draft.transition) && inRange(draft.transitionMs, 0, 2500)
+    && draft.tracks && !Array.isArray(draft.tracks) && typeof draft.tracks === 'object'
+    && Object.entries(draft.tracks).every(([channel, id]) => channels.includes(channel) && allowed(assets, id) && assets[id].channel === channel)
+    && (draft.screen !== 'video' || allowed(assets, draft.tracks.video))
+}
+
+function cueProgram(program, cue, at) {
+  const transition = fade(cue.transition, cue.transitionMs)
+  const media = Object.fromEntries(channels.map(channel => [channel, {
+    ...track(channel, cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
+  }]))
+  if (cue.effect === 'applause' || cue.effect === 'confetti') media.sfx = track('sfx', 'applause', at, media.sfx)
+  return {
+    ...program, ...light(program, cue.light, at, transition),
+    scene: { id: cue.id, name: cue.name, startedAt: at, duration: cue.duration ?? null },
+    slide: cue.screen, screenAt: at, screenTransition: transition, screenCopy: cue.copy,
+    intensity: cue.intensity, speed: cue.speed, motionAt: at, motionSeconds: phaseAt(program, at),
+    camera: changeCamera(program, cue.camera, at, transition), media,
+    effects: cue.effect ? effect({ effects: [] }, cue.effect, effectDurations[cue.effect], at) : [],
+  }
+}
+
+function transport(program, command, at) {
+  const { channel, op: action, value } = command
+  if (!channels.includes(channel)) return
+  const previous = program.media[channel]
+  const oldAsset = previous.asset && assets[previous.asset]
+  const position = oldAsset ? mediaPosition(previous, at, oldAsset.duration) : 0
+  let next = { ...previous, position, at }
+  if (action === 'load' && allowed(assets, value) && assets[value].channel === channel) {
+    next = track(channel, value, at, previous)
+  } else if (!oldAsset && !['volume', 'mute', 'fade'].includes(action)) return
+  else if (action === 'play') {
+    next.playing = true
+    if (position >= oldAsset.duration) next.position = 0
+  } else if (action === 'pause') next.playing = false
+  else if (action === 'restart') { next.position = 0; next.playing = true }
+  else if (action === 'seek' && inRange(value, 0, oldAsset.duration)) next.position = value
+  else if (action === 'loop' && typeof value === 'boolean') next.loop = value
+  else if (action === 'mute' && typeof value === 'boolean') next.mute = value
+  else if (action === 'volume' && inRange(value, 0, 1)) next.volume = value
+  else if (action === 'fade' && inRange(value, 0, 2500)) next.fadeMs = value
+  else return
+  return { ...program, media: { ...program.media, [channel]: next } }
+}
+
+export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date.now, lead = leadMs }) {
+  let program = initial(clock())
+  let pending = null
+  let tasks = null
+  let autoTimer = null
+  let revision = 0
+  let programRevision = 0
+  let auto = false
+  let queue = showCues.map(cue => cue.id)
+  let requests = []
+  let audit = []
+  const seen = new Map()
+
+  const nextCue = () => cueMap.get(queue[queue.indexOf(program.scene.id) + 1])
+  const desk = () => ({ revision, auto, queue, requests, audit, program, pending })
+  const audience = () => ({ program, pending, preload: nextCue()?.id ?? null })
+  const publishDesk = () => onDesk(desk())
+
+  function log(actor, action, result, at = clock(), id = randomUUID()) {
+    audit = [...audit.slice(-79), { id, at, actor: actor?.name || 'Servidor', action, result }]
+  }
+
+  function planAuto() {
+    clearTimeout(autoTimer)
+    if (!auto || pending) return
+    const next = nextCue()
+    const duration = program.scene.duration
+    if (!next) { auto = false; return }
+    if (duration === null) return
+    const at = Math.max(clock(), program.scene.startedAt + duration - lead)
+    autoTimer = setTimeout(() => scheduleCue(next, null, clock()), Math.max(0, at - clock()))
+    autoTimer.unref?.()
+  }
+
+  function commit() {
+    if (!pending) return
+    if (clock() < pending.startsAt) {
+      tasks = setTimeout(commit, Math.max(1, pending.startsAt - clock()))
+      tasks.unref?.()
+      return
+    }
+    program = pending
+    pending = null
+    onProgram(program, nextCue()?.id ?? null)
+    planAuto()
+    publishDesk()
+  }
+
+  function schedule(next, actor, action, issuedAt, at, transition) {
+    revision++
+    pending = { ...next, version: ++programRevision, eventId: randomUUID(), issuedAt, startsAt: at, transition }
+    log(actor, action, 'OK', issuedAt, pending.eventId)
+    onScheduled(pending)
+    if (at <= clock()) commit()
+    else {
+      tasks = setTimeout(commit, at - clock())
+      tasks.unref?.()
+      publishDesk()
+    }
+  }
+
+  function scheduleCue(cue, actor, now) {
+    const at = now + lead
+    schedule(cueProgram(program, cue, at), actor, 'TAKE ' + cue.name, now, at, fade(cue.transition, cue.transitionMs))
+  }
+
+  function reject(actor, action, code) {
+    log(actor, action, code)
+    publishDesk()
+    return code
+  }
+
+  function deskUpdate(actor, action) {
+    revision++
+    log(actor, action, 'OK')
+    planAuto()
+    publishDesk()
+    return null
+  }
+
+  const methods = new Set(['take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
+  function command(actor, request) {
+    const action = methods.has(request?.action) ? request.action : null
+    if (actor?.role !== 'Director') return reject(actor, action ?? 'comando', 'FORBIDDEN')
+    if (!action || !cleanId(request.id) || !Number.isSafeInteger(request.revision)) return reject(actor, action ?? 'comando', 'BAD_SHOW')
+    const identity = actor.key + ':' + request.id
+    if (seen.has(identity)) return reject(actor, action, 'DUPLICATE')
+    seen.set(identity, true)
+    if (seen.size > 512) seen.delete(seen.keys().next().value)
+    if (request.revision !== revision) return reject(actor, action, 'STALE')
+
+    if (action === 'order') {
+      if (!Array.isArray(request.order) || request.order.length !== showCues.length
+        || new Set(request.order).size !== showCues.length || !request.order.every(id => cueMap.has(id))) {
+        return reject(actor, action, 'BAD_SHOW')
+      }
+      queue = [...request.order]
+      return deskUpdate(actor, action)
+    }
+    if (action === 'auto') {
+      if (typeof request.enabled !== 'boolean') return reject(actor, action, 'BAD_SHOW')
+      auto = request.enabled
+      return deskUpdate(actor, action)
+    }
+    if (action === 'dismiss') {
+      if (!requests.some(item => item.id === request.requestId)) return reject(actor, action, 'BAD_SHOW')
+      requests = requests.filter(item => item.id !== request.requestId)
+      return deskUpdate(actor, action)
+    }
+    if (action === 'stop') {
+      clearTimeout(tasks)
+      clearTimeout(autoTimer)
+      pending = null
+      auto = false
+      const now = clock()
+      const media = Object.fromEntries(channels.map(channel => {
+        const state = program.media[channel]
+        return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false, fadeMs: 220 }]
+      }))
+      schedule({ ...program, media, effects: [] }, actor, action, now, now, fade('cut', 0))
+      return null
+    }
+    if (pending) return reject(actor, action, 'BUSY')
+    const now = clock()
+    if (action === 'take' || action === 'next' || action === 'approve') {
+      const cue = action === 'take' ? cueMap.get(request.cueId) : nextCue()
+      if (!cue || (request.draft !== undefined && (action !== 'take' || !validDraft(request.draft)))) {
+        return reject(actor, action, 'BAD_SHOW')
+      }
+      if (action === 'approve') {
+        if (!requests.some(item => item.id === request.requestId)) return reject(actor, action, 'BAD_SHOW')
+        requests = requests.filter(item => item.id !== request.requestId)
+      }
+      clearTimeout(autoTimer)
+      scheduleCue(request.draft ? { ...cue, ...request.draft } : cue, actor, now)
+      return null
+    }
+    const at = now + lead
+    const transition = fade('dissolve', 650)
+    let next
+    if (action === 'media') {
+      next = transport(program, request, at)
+      if (next && request.channel === 'video' && request.op === 'load') {
+        next = { ...next, slide: 'video', screenAt: at, screenTransition: transition }
+      }
+    } else if (action === 'camera' && allowed(shots, request.shot) && inRange(request.transitionMs, 0, 2500)) {
+      next = { ...program, camera: changeCamera(program, request.shot, at,
+        fade(request.transitionMs ? 'dissolve' : 'cut', request.transitionMs)) }
+    } else if (action === 'effect' && allowed(specialEffects, request.kind) && inRange(request.duration, 800, 12000)) {
+      next = { ...program, effects: effect(program, request.kind, request.duration, at) }
+      if (request.kind === 'applause') next.media = { ...program.media, sfx: track('sfx', 'applause', at, program.media.sfx) }
+    }
+    if (!next) return reject(actor, action, 'BAD_SHOW')
+    clearTimeout(autoTimer)
+    schedule(next, actor, action, now, at, transition)
+    return null
+  }
+
+  // Existing auditorium controls share the same authority and commit path.
+  function legacy(actor, request) {
+    if (actor?.role !== 'Director') return reject(actor, 'ajuste do auditório', 'FORBIDDEN')
+    if (pending) return reject(actor, 'ajuste do auditório', 'BUSY')
+    const now = clock()
+    const { key, value } = request ?? {}
+    const transition = fade('dissolve', 550)
+    let next
+    if (key === 'preset' && lightingKeys.includes(value)) {
+      next = { ...program, ...light(program, value, now, fade('dissolve', 1850)) }
+    } else if (key === 'slide' && allowed(screenItems, value)) {
+      next = { ...program, slide: value, screenAt: now, screenTransition: transition, screenCopy: undefined }
+      if (value === 'video') next.media = { ...program.media, video: { ...track('video', 'silent', now, program.media.video), loop: true } }
+      else if (program.slide === 'video') next.media = { ...program.media, video: track('video', null, now, program.media.video) }
+    } else if (key === 'intensity' && range(key, value)) next = { ...program, intensity: value }
+    else if (key === 'speed' && range(key, value)) next = { ...program, speed: value, motionAt: now, motionSeconds: phaseAt(program, now) }
+    else return reject(actor, 'ajuste do auditório', 'BAD_SHOW')
+    clearTimeout(autoTimer)
+    schedule(next, actor, 'ajuste do auditório', now, now, transition)
+    return null
+  }
+
+  function requestNext(actor, onMark) {
+    if (actor?.role !== 'Presenter' || !onMark) return reject(actor, 'solicitar avanço', 'FORBIDDEN')
+    if (requests.some(item => item.presenter === actor.id)) return reject(actor, 'solicitar avanço', 'DUPLICATE')
+    if (requests.length >= 20) return reject(actor, 'solicitar avanço', 'BUSY')
+    requests = [...requests, { id: randomUUID(), presenter: actor.id, name: actor.name, at: clock() }]
+    return deskUpdate(actor, 'solicitar avanço')
+  }
+
+  return { desk, audience, command, legacy, requestNext, reject }
+}

@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client'
 import { createStore } from 'zustand/vanilla'
 import { liveStore, type Seat } from '../state'
 import { actor } from './actor'
+import { showStore } from '../show/showState'
 import { type AvatarPose, poseAt, type TimedPose } from './interpolation'
 import { floorHeight, liveSocketPath, move, scheduleTicks, walkable, wrapAngle } from './rules.mjs'
 import type { ClientEvents, Frame, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
@@ -37,6 +38,7 @@ let shown: SharedPresentation | undefined
 let correction: [number, number, number] | null = null
 let pendingShow: SharedCommand | undefined
 let showTimer: ReturnType<typeof setTimeout> | undefined
+let scheduledTimer: ReturnType<typeof setTimeout> | undefined
 
 export function roomTime() {
   const now = performance.now()
@@ -48,6 +50,7 @@ export function roomTime() {
 const blankSeat = (seats: readonly Seat[], id: string | null) => id ? seats.find(seat => seat.id === id) ?? null : null
 const status = () => connectionStore.getState().status
 export const canWalk = () => status() === 'online'
+export const canPresent = () => ['Presenter', 'Director'].includes(connectionStore.getState().role ?? '')
 
 function snap(position: readonly [number, number, number], yaw: number) {
   actor.position[0] = position[0]
@@ -94,6 +97,7 @@ function forgetRoom() {
 function applyShow(show: SharedPresentation) {
   if (show.version <= showVersion) return
   showVersion = show.version
+  showStore.setState(state => ({ program: show, pending: state.pending && state.pending.version > show.version ? state.pending : null }))
   const current = liveStore.getState().show
   const cue = shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
   shown = show
@@ -101,6 +105,28 @@ function applyShow(show: SharedPresentation) {
     ...current.lighting, cue, previous: show.previous, motionAt: show.motionAt, motionSeconds: show.motionSeconds,
     settings: { ...current.lighting.settings, intensity: show.intensity, speed: show.speed },
   } } })
+}
+
+function scheduleProgram(program: SharedPresentation | null) {
+  clearTimeout(scheduledTimer)
+  showStore.setState({ pending: program })
+  const run = () => {
+    if (!program || program.version <= showVersion || showStore.getState().pending?.version !== program.version) return
+    const wait = program.startsAt - roomTime()
+    if (wait > 2) scheduledTimer = setTimeout(run, Math.min(wait, 100))
+    else applyShow(program)
+  }
+  run()
+}
+
+export function seedClock(serverTime: number) {
+  offset = targetOffset = serverTime - Date.now()
+}
+export function learnClock(serverTime: number, sentAt: number) {
+  const elapsed = Date.now() - sentAt
+  if (elapsed >= 0 && elapsed <= rtt * 1.5 + 35) targetOffset = serverTime - sentAt - elapsed / 2
+  if (elapsed >= 0) rtt = rtt * 0.62 + elapsed * 0.38
+  return rtt
 }
 
 function acceptFrame(frame: Frame, forced = false) {
@@ -116,7 +142,7 @@ function acceptFrame(frame: Frame, forced = false) {
       const last = sent.get(seq)
       const age = Math.max(0, Math.min((roomTime() - frame.at) / 1000, 0.17))
       if (last && (last.forward === input.forward && last.strafe === input.strafe)) {
-        move(predicted, last, age, liveStore.getState().seats)
+        move(predicted, last, age, liveStore.getState().seats, canPresent())
       }
       correction = predicted
     } else if (remoteIds.has(id)) {
@@ -144,13 +170,7 @@ function clockSync(connection: Socket<ServerEvents, ClientEvents>) {
   const start = Date.now()
   connection.timeout(1800).emit('room:clock', (error, serverTime) => {
     if (error || !canWalk() || connection !== socket) return
-    const elapsed = Date.now() - start
-    if (elapsed < 0) return
-    if (elapsed <= rtt * 1.5 + 35) {
-      targetOffset = serverTime - start - elapsed / 2
-    }
-    rtt = rtt * 0.62 + elapsed * 0.38
-    connectionStore.setState({ latency: Math.round(rtt) })
+    connectionStore.setState({ latency: Math.round(learnClock(serverTime, start)) })
   })
 }
 
@@ -163,10 +183,12 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   seq = 0
   rtt = 60
   Object.assign(input, { strafe: 0, forward: 0, yaw: 0 })
-  offset = targetOffset = welcome.frame.at - Date.now()
+  seedClock(welcome.frame.at)
   connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null })
   applyRoster(welcome.roster)
   applyShow(welcome.presentation)
+  scheduleProgram(welcome.pending)
+  showStore.setState({ preload: welcome.preload })
   acceptFrame(welcome.frame, true)
   input.yaw = actor.yaw
   stopInputs = scheduleTicks(welcome.hz, () => {
@@ -200,6 +222,8 @@ export function startRoom() {
   connection.on('room:welcome', welcome => join(connection, welcome))
   connection.on('room:state', applyRoster)
   connection.on('room:show', applyShow)
+  connection.on('show:scheduled', scheduleProgram)
+  connection.on('show:preload', preload => showStore.setState({ preload }))
   connection.on('room:frame', frame => acceptFrame(frame))
   connection.on('room:pose', frame => acceptFrame(frame, true))
   connection.on('room:closed', code => {
@@ -226,6 +250,7 @@ export function startRoom() {
   connection.connect()
   return () => {
     stopTimers()
+    clearTimeout(scheduledTimer)
     connection.removeAllListeners()
     connection.disconnect()
     forgetRoom()
@@ -264,7 +289,7 @@ export function correctPosition(delta: number) {
     const weight = 1 - Math.exp(-delta * 7)
     const nx = position[0] + (x - position[0]) * weight
     const nz = position[2] + (z - position[2]) * weight
-    if (walkable(nx, nz, position[1], liveStore.getState().seats)) {
+    if (walkable(nx, nz, position[1], liveStore.getState().seats, canPresent())) {
       position[0] = nx
       position[1] = floorHeight(nx, nz)
       position[2] = nz
@@ -295,6 +320,13 @@ function transmitShow(command: SharedCommand) {
       message: error ? 'Sem resposta da direção.' : messages['code' in result ? result.code : ''] ?? 'O ajuste não foi aplicado.',
     })
   })
+}
+
+export function requestCueAdvance() {
+  if (connectionStore.getState().role !== 'Presenter') return
+  socket?.timeout(2400).emit('show:request', (error, response) => connectionStore.setState({
+    message: !error && response.ok ? 'Solicitação enviada à direção.' : 'Use uma das marcas no palco para solicitar o avanço.',
+  }))
 }
 
 export function sendShared(command: SharedCommand) {

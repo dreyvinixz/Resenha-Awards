@@ -4,8 +4,9 @@ import { MathUtils } from 'three'
 import { cameras, playerCamera } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
-import { canWalk, correctPosition, seatRequest, setMovement } from './multiplayer/connection'
+import { canPresent, canWalk, correctPosition, seatRequest, setMovement } from './multiplayer/connection'
 import { move } from './multiplayer/rules.mjs'
+import { showStore } from './show/showState'
 
 export { actor } from './multiplayer/actor'
 
@@ -28,7 +29,7 @@ export function PlayerController() {
     let drag: number | null = null
     let lastX = 0
     let lastY = 0
-    const active = () => playerCamera(liveStore.getState().show.camera)
+    const active = () => !showStore.getState().follow && playerCamera(liveStore.getState().show.camera)
     const clear = () => { pressed.clear(); drag = null }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey
@@ -51,7 +52,7 @@ export function PlayerController() {
       actor.pitch = MathUtils.clamp(actor.pitch - dy * 0.00255, -0.92, 0.75)
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || showStore.getState().follow) return
       if (!active()) direct({ type: 'camera', value: 'first' })
       canvas.focus({ preventScroll: true })
       if (event.pointerType === 'mouse' && event.shiftKey && canvas.requestPointerLock) {
@@ -103,13 +104,13 @@ export function PlayerController() {
     const { position } = actor
     const { show, seated, seats, nearby } = liveStore.getState()
     const dt = Math.min(delta, 0.075)
-    const active = canWalk() && playerCamera(show.camera)
+    const active = canWalk() && !showStore.getState().follow && playerCamera(show.camera)
     const forward = active ? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) : 0
     const strafe = active ? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) : 0
     setMovement(seated ? 0 : forward, seated ? 0 : strafe, actor.yaw)
     let moving = false
     if (active && !seated && (forward || strafe)) {
-      moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats)
+      moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats, canPresent())
     }
     correctPosition(dt)
     actor.moving = MathUtils.damp(actor.moving, moving ? 1 : 0, 12, dt)
