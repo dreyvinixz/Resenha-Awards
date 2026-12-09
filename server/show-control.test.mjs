@@ -65,6 +65,20 @@ test('rejects unauthorized, duplicate, stale and non-catalog commands and aborts
   assert.ok(controller.desk().audit.some(item => item.result === 'FORBIDDEN'))
 })
 
+test('schedules the frontal travelling for Director using the Program clock', async () => {
+  const { controller, frames, post, director } = makeUnit(35)
+  const command = { action: 'camera', shot: 'dolly', transitionMs: 800 }
+  assert.equal(post(command, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post(command), null)
+  assert.equal(controller.desk().program.camera.shot, 'overview')
+  await eventually(() => frames.length === 1, 'Frontal travelling did not go live')
+  const { camera, startsAt } = frames[0]
+  assert.equal(camera.shot, 'dolly')
+  assert.equal(camera.startedAt, startsAt)
+  assert.equal(camera.previous.shot, 'overview')
+  assert.deepEqual(camera.transition, { type: 'dissolve', ms: 800 })
+})
+
 test('sets channel fades separately and validates staged text', async () => {
   const { controller, post, frames } = makeUnit(0)
   assert.equal(post({ action: 'take', cueId: 'suspense' }), null)

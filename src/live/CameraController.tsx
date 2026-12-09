@@ -8,7 +8,7 @@ import { roomTime } from './multiplayer/connection'
 import { showStore } from './show/showState'
 import type { CameraShot, Shot } from './show/model'
 
-const shots: Record<Exclude<Shot, 'sweep'>, { eye: Vec3; target: Vec3; fov: number }> = {
+const shots: Record<Exclude<Shot, 'sweep' | 'dolly'>, { eye: Vec3; target: Vec3; fov: number }> = {
   overview: { eye: [0, 7.7, 15.28], target: [0, 2.1, -3.0], fov: 56 },
   stage: { eye: [0, 2.72, 1.2], target: [0, 4.36, -12.72], fov: 55 },
   screen: { eye: [0, 4.65, -6.75], target: screen.position, fov: 54 },
@@ -16,21 +16,38 @@ const shots: Record<Exclude<Shot, 'sweep'>, { eye: Vec3; target: Vec3; fov: numb
   audience: { eye: [-0.72, 3.6, -7.9], target: [0, 1.45, 5.65], fov: 67 },
 }
 
+const dollyStart = new Vector3(...shots.overview.eye)
+const dollyEnd = new Vector3(...shots.stage.eye)
 const travel = new CatmullRomCurve3([
   new Vector3(-8.9, 5.5, 10.1), new Vector3(-4.1, 4.7, 7.8),
   new Vector3(1.1, 3.85, 5.0), new Vector3(4.8, 3.5, 1.1),
 ])
 const fallbackShot = { shot: 'overview', startedAt: 0, transition: { type: 'cut', ms: 0 }, previous: null } as const
 const cinematicTarget = new Vector3(0, 3.1, -10.3)
+function easedProgress(elapsed: number, duration: number) {
+  const t = MathUtils.clamp(elapsed / duration, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
 function officialPose(shot: CameraShot, now: number, motion: boolean, eye: Vector3, compass: PerspectiveCamera) {
+  const elapsed = now - shot.startedAt
+  if (shot.shot === 'dolly' && motion) {
+    const progress = easedProgress(elapsed, 8000)
+    const from = shots.overview
+    const to = shots.stage
+    eye.lerpVectors(dollyStart, dollyEnd, progress)
+    compass.position.copy(eye)
+    compass.lookAt(0, MathUtils.lerp(from.target[1], to.target[1], progress), MathUtils.lerp(from.target[2], to.target[2], progress))
+    return MathUtils.lerp(from.fov, to.fov, progress)
+  }
   if (shot.shot === 'sweep' && motion) {
-    const t = MathUtils.clamp((now - shot.startedAt) / 10500, 0, 1)
-    travel.getPointAt(t * t * (3 - 2 * t), eye)
+    travel.getPointAt(easedProgress(elapsed, 10500), eye)
     compass.position.copy(eye)
     compass.lookAt(cinematicTarget)
     return 56
   }
-  const fixed = shots[shot.shot === 'sweep' ? 'overview' : shot.shot]
+  const name = shot.shot === 'sweep' ? 'overview' : shot.shot === 'dolly' ? 'stage' : shot.shot
+  const fixed = shots[name]
   eye.set(...fixed.eye)
   compass.position.copy(eye)
   compass.lookAt(...fixed.target)

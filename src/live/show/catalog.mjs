@@ -1,7 +1,7 @@
 export const channels = /** @type {const} */ (['video', 'music', 'sfx', 'ambience'])
 export const shots = /** @type {const} */ ({
   overview: 'Geral do auditório', stage: 'Frontal do palco', screen: 'Close do telão',
-  presenters: 'Apresentadores', audience: 'Plateia', sweep: 'Travelling',
+  presenters: 'Apresentadores', audience: 'Plateia', sweep: 'Travelling', dolly: 'Travelling frontal',
 })
 export const specialEffects = /** @type {const} */ ({
   confetti: 'Confetes', applause: 'Aplausos', smoke: 'Fumaça', blackout: 'Blackout',

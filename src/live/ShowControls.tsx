@@ -5,6 +5,7 @@ import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
 import { connectionStore, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
+import { shots } from './show/catalog.mjs'
 import { unlockShowAudio } from './show/audienceMedia'
 import type { LightingSettings } from './lighting/LightingState'
 
@@ -26,10 +27,10 @@ export function ShowControls() {
   const role = useStore(connectionStore, state => state.role)
   const canDirect = online && role === 'Director'
   const cameraTransitions = useStore(showStore, state => state.cameraTransitions)
-  const travelling = useStore(showStore, state => state.program?.camera.shot === 'sweep')
+  const shot = useStore(showStore, state => state.program?.camera.shot)
   const systemReduced = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion)
   const motion = show.lighting.settings.motion
-  const staticTravelling = travelling && (motion === 'reduced' || (motion === 'system' && systemReduced))
+  const staticTravelling = (shot === 'sweep' || shot === 'dolly') && (motion === 'reduced' || (motion === 'system' && systemReduced))
   const unlocked = useStore(audioPreferences, state => state.unlocked)
   const volume = useStore(audioPreferences, state => state.volume)
   const exploring = show.camera !== 'official'
@@ -111,7 +112,7 @@ export function ShowControls() {
       <p className="live-help">
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
-          : staticTravelling ? 'Travelling em plano fixo · movimento reduzido' : 'Acompanhando a câmera oficial'}
+          : staticTravelling ? `${shots[shot]} em plano fixo · movimento reduzido` : 'Acompanhando a câmera oficial'}
       </p>
     </footer>
   </>
