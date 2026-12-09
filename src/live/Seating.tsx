@@ -6,9 +6,11 @@ import type { Vec3 } from './configuration'
 import { Batch } from './geometry'
 import { liveStore } from './state'
 
+const backrestPitch = -Math.PI / 180
+
 const chairParts = [
-  { name: 'shell', size: [0.97, 0.79, 0.19], offset: [0, 0.89, 0.3], angle: -0.14, color: '#343747', radius: 0.085 },
-  { name: 'upholstered-back', size: [0.83, 0.66, 0.16], offset: [0, 0.89, 0.205], angle: -0.14, color: '#462e58', radius: 0.074 },
+  { name: 'shell', size: [0.97, 0.79, 0.19], offset: [0, 0.89, 0.3], angle: backrestPitch, color: '#343747', radius: 0.085 },
+  { name: 'upholstered-back', size: [0.83, 0.66, 0.16], offset: [0, 0.89, 0.205], angle: backrestPitch, color: '#462e58', radius: 0.074 },
   { name: 'cushion', size: [0.84, 0.19, 0.69], offset: [0, 0.43, -0.025], angle: 0, color: '#443254', radius: 0.09 },
   { name: 'piping', size: [0.74, 0.026, 0.02], offset: [0, 1.04, 0.414], angle: 0, color: '#9b7453', radius: 0.008 },
   { name: 'lower-trim', size: [0.43, 0.026, 0.022], offset: [0, 0.74, 0.397], angle: 0, color: '#523c54', radius: 0.009 },
