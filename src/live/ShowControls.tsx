@@ -108,7 +108,12 @@ export function ShowControls() {
           <kbd>{index + 1}</kbd><span>{cameras[key]}</span>
         </button>)}
       </nav>
-      {!unlocked && <button className="live-audio-unlock" type="button" onClick={() => void unlockShowAudio()}>Ativar áudio</button>}
+      {!unlocked && <button className="live-audio-unlock live-icon-button" type="button"
+        aria-label="Ativar áudio" title="Ativar áudio" onClick={() => void unlockShowAudio()}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3.5 9H7l5-4.25v14.5L7 15H3.5zM16 9l5 6m0-6-5 6" />
+        </svg>
+      </button>}
       <p className="live-help">
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
