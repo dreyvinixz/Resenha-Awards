@@ -7,6 +7,7 @@ import { qualities } from '../configuration'
 import { series } from '../geometry'
 import { Stage } from '../Stage'
 import { liveStore } from '../state'
+import { roomTime } from '../multiplayer/connection'
 import { damp, silentBands, type AudioBands } from './AudioAnalysis'
 import { lightingAudio } from './AudioAnalyzer'
 import { makeHalo, makeLightGeometry } from './LightBeam'
@@ -192,7 +193,7 @@ export function LightingController() {
   }, [hardware, halo, accents])
 
   useFrame((_, delta) => {
-    const now = Date.now()
+    const now = roomTime()
     const lighting = liveStore.getState().show.lighting
     const { cue, previous, settings } = lighting
     const r = runtime

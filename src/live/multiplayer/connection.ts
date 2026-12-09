@@ -1,0 +1,314 @@
+import { io, type Socket } from 'socket.io-client'
+import { createStore } from 'zustand/vanilla'
+import { liveStore, type Seat } from '../state'
+import { actor } from './actor'
+import { type AvatarPose, poseAt, type TimedPose } from './interpolation'
+import { floorHeight, liveSocketPath, move, scheduleTicks, walkable, wrapAngle } from './rules.mjs'
+import type { ClientEvents, Frame, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
+
+type Status = 'connecting' | 'online' | 'reconnecting' | 'auth' | 'full' | 'closed'
+export const connectionStore = createStore(() => ({
+  status: 'connecting' as Status,
+  self: null as string | null,
+  role: null as Role | null,
+  people: [] as Person[],
+  occupied: 0, capacity: 32, latency: null as number | null,
+  guest: false, message: '',
+}))
+
+const copies = new Map<string, TimedPose[]>()
+const noPoses: readonly TimedPose[] = []
+let remoteIds = new Set<string>()
+const input = { forward: 0, strafe: 0, yaw: 0 }
+const sent = new Map<number, typeof input>()
+let socket: Socket<ServerEvents, ClientEvents> | undefined
+let stopInputs: (() => void) | undefined
+let clockTimer: ReturnType<typeof setInterval> | undefined
+let offset = 0
+let rtt = 60
+let lastTick = -1
+let lastRoster = -1
+let showVersion = -1
+let seq = 0
+let lastClock = performance.now()
+let targetOffset = 0
+let seatBusy = false
+let shown: SharedPresentation | undefined
+let correction: [number, number, number] | null = null
+let pendingShow: SharedCommand | undefined
+let showTimer: ReturnType<typeof setTimeout> | undefined
+
+export function roomTime() {
+  const now = performance.now()
+  offset += (targetOffset - offset) * (1 - Math.exp(-Math.min(250, now - lastClock) / 480))
+  lastClock = now
+  return Date.now() + offset
+}
+
+const blankSeat = (seats: readonly Seat[], id: string | null) => id ? seats.find(seat => seat.id === id) ?? null : null
+const status = () => connectionStore.getState().status
+export const canWalk = () => status() === 'online'
+
+function snap(position: readonly [number, number, number], yaw: number) {
+  actor.position[0] = position[0]
+  actor.position[1] = position[1]
+  actor.position[2] = position[2]
+  actor.yaw = yaw
+  correction = null
+}
+
+function applyRoster(roster: Roster) {
+  if (roster.version <= lastRoster) return
+  lastRoster = roster.version
+  remoteIds = new Set(roster.people.map(person => person.id))
+  for (const id of copies.keys()) if (!remoteIds.has(id)) copies.delete(id)
+  const self = connectionStore.getState().self
+  const me = roster.people.find(person => person.id === self)
+  const claims = new Map(roster.people.filter(person => person.seatId).map(person => [person.seatId, person.id]))
+  const old = liveStore.getState()
+  const seats = old.seats.map(seat => {
+    const occupant = claims.get(seat.id) ?? null
+    return occupant === seat.occupant ? seat : { ...seat, occupant }
+  })
+  const seated = blankSeat(seats, me?.seatId ?? null)
+  if (old.seated?.id !== seated?.id) {
+    const leaving = !seated && old.seated
+    if (seated) snap(seated.anchor, seated.yaw)
+    else if (leaving) snap(leaving.exit, leaving.yaw)
+    actor.pitch = -0.07
+  }
+  liveStore.setState({ seats, seated, nearby: null, position: [...actor.position] })
+  connectionStore.setState({ people: roster.people, occupied: roster.occupied, capacity: roster.capacity })
+}
+
+function forgetRoom() {
+  copies.clear()
+  remoteIds.clear()
+  liveStore.setState(state => ({
+    seated: null, nearby: null,
+    seats: state.seats.map(seat => seat.occupant ? { ...seat, occupant: null } : seat),
+  }))
+  connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null })
+}
+
+function applyShow(show: SharedPresentation) {
+  if (show.version <= showVersion) return
+  showVersion = show.version
+  const current = liveStore.getState().show
+  const cue = shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
+  shown = show
+  liveStore.setState({ show: { ...current, slide: show.slide, lighting: {
+    ...current.lighting, cue, previous: show.previous, motionAt: show.motionAt, motionSeconds: show.motionSeconds,
+    settings: { ...current.lighting.settings, intensity: show.intensity, speed: show.speed },
+  } } })
+}
+
+function acceptFrame(frame: Frame, forced = false) {
+  if ((!forced && frame.tick <= lastTick) || frame.tick < lastTick) return
+  lastTick = frame.tick
+  const { self } = connectionStore.getState()
+  for (const pose of frame.poses) {
+    const [id, x, y, z, yaw, , seq] = pose
+    if (id === self) {
+      if (forced) snap([x / 1000, y / 1000, z / 1000], yaw / 1000)
+      if (liveStore.getState().seated) continue
+      const predicted: [number, number, number] = [x / 1000, y / 1000, z / 1000]
+      const last = sent.get(seq)
+      const age = Math.max(0, Math.min((roomTime() - frame.at) / 1000, 0.17))
+      if (last && (last.forward === input.forward && last.strafe === input.strafe)) {
+        move(predicted, last, age, liveStore.getState().seats)
+      }
+      correction = predicted
+    } else if (remoteIds.has(id)) {
+      const buffer = copies.get(id) ?? []
+      if (buffer.at(-1)?.at === frame.at) buffer[buffer.length - 1] = { at: frame.at, value: pose }
+      else buffer.push({ at: frame.at, value: pose })
+      if (buffer.length > 18) buffer.shift()
+      copies.set(id, buffer)
+    }
+  }
+}
+
+function stopTimers() {
+  stopInputs?.()
+  stopInputs = undefined
+  if (clockTimer) clearInterval(clockTimer)
+  if (showTimer) clearTimeout(showTimer)
+  clockTimer = showTimer = undefined
+  pendingShow = undefined
+  seatBusy = false
+  correction = null
+}
+
+function clockSync(connection: Socket<ServerEvents, ClientEvents>) {
+  const start = Date.now()
+  connection.timeout(1800).emit('room:clock', (error, serverTime) => {
+    if (error || !canWalk() || connection !== socket) return
+    const elapsed = Date.now() - start
+    if (elapsed < 0) return
+    if (elapsed <= rtt * 1.5 + 35) {
+      targetOffset = serverTime - start - elapsed / 2
+    }
+    rtt = rtt * 0.62 + elapsed * 0.38
+    connectionStore.setState({ latency: Math.round(rtt) })
+  })
+}
+
+function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) {
+  stopTimers()
+  lastTick = lastRoster = showVersion = -1
+  shown = undefined
+  copies.clear()
+  sent.clear()
+  seq = 0
+  rtt = 60
+  Object.assign(input, { strafe: 0, forward: 0, yaw: 0 })
+  offset = targetOffset = welcome.frame.at - Date.now()
+  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null })
+  applyRoster(welcome.roster)
+  applyShow(welcome.presentation)
+  acceptFrame(welcome.frame, true)
+  input.yaw = actor.yaw
+  stopInputs = scheduleTicks(welcome.hz, () => {
+    if (!connection.connected) return
+    const current = { ...input, yaw: wrapAngle(input.yaw) }
+    seq++
+    sent.set(seq, current)
+    sent.delete(seq - 60)
+    connection.volatile.emit('room:input', [seq, current.forward, current.strafe, current.yaw])
+  })
+  clockSync(connection)
+  clockTimer = setInterval(() => clockSync(connection), 1600)
+}
+
+const messages: Record<string, string> = {
+  REPLACED: 'O auditório foi aberto em outra aba desta sessão.',
+  EXPIRED: 'A sessão expirou. Entre novamente.',
+  RATE_LIMIT: 'Conexão encerrada por excesso de mensagens.',
+  ROOM_FULL: 'A capacidade da sala foi atingida.',
+  OCCUPIED: 'O assento já está ocupado.',
+  TOO_FAR: 'Aproxime-se do assento antes de sentar.',
+  FORBIDDEN: 'Somente a direção pode alterar a apresentação.',
+}
+
+export function startRoom() {
+  const connection: Socket<ServerEvents, ClientEvents> = io({
+    path: liveSocketPath, transports: ['websocket'], autoConnect: false,
+    reconnectionDelay: 500, reconnectionDelayMax: 3200,
+  })
+  socket = connection
+  connection.on('room:welcome', welcome => join(connection, welcome))
+  connection.on('room:state', applyRoster)
+  connection.on('room:show', applyShow)
+  connection.on('room:frame', frame => acceptFrame(frame))
+  connection.on('room:pose', frame => acceptFrame(frame, true))
+  connection.on('room:closed', code => {
+    forgetRoom()
+    connectionStore.setState({ status: code === 'ROOM_FULL' ? 'full' : 'closed', message: messages[code] ?? 'Conexão encerrada.' })
+  })
+  connection.on('disconnect', reason => {
+    stopTimers()
+    if (reason !== 'io server disconnect') {
+      connectionStore.setState({ status: 'reconnecting', message: 'Tentando restabelecer a conexão…' })
+    } else if (status() === 'online') connectionStore.setState({ status: 'closed', message: 'Conexão encerrada.' })
+  })
+  connection.on('connect_error', error => {
+    const data = error.data
+    if (data?.code === 'AUTH_REQUIRED') {
+      forgetRoom()
+      connectionStore.setState({ status: 'auth', guest: Boolean(data.localGuest), message: '' })
+    } else if (data?.code === 'ROOM_FULL') {
+      forgetRoom()
+      connectionStore.setState({ status: 'full', message: messages.ROOM_FULL })
+    }
+    else connectionStore.setState({ status: 'reconnecting', message: 'Tentando restabelecer a conexão…' })
+  })
+  connection.connect()
+  return () => {
+    stopTimers()
+    connection.removeAllListeners()
+    connection.disconnect()
+    forgetRoom()
+    if (socket === connection) socket = undefined
+  }
+}
+
+export function retryRoom() {
+  connectionStore.setState({ status: 'connecting', message: '' })
+  socket?.connect()
+}
+
+export async function localGuest() {
+  connectionStore.setState({ status: 'connecting', message: '' })
+  try {
+    const response = await fetch('/api/live/guest', { method: 'POST' })
+    if (!response.ok) throw new Error()
+    retryRoom()
+  } catch {
+    connectionStore.setState({ status: 'auth', message: 'O acesso local para convidados está indisponível.' })
+  }
+}
+
+export function setMovement(forward: number, strafe: number, yaw: number) {
+  Object.assign(input, { forward, strafe, yaw })
+}
+
+export function correctPosition(delta: number) {
+  if (!correction || !canWalk() || liveStore.getState().seated) return
+  const { position } = actor
+  const [x, y, z] = correction
+  const horizontal = Math.hypot(position[0] - x, position[2] - z)
+  if (horizontal > 1.05 || Math.abs(position[1] - y) > 0.25) {
+    snap(correction, actor.yaw)
+  } else if (horizontal > 0.12) {
+    const weight = 1 - Math.exp(-delta * 7)
+    const nx = position[0] + (x - position[0]) * weight
+    const nz = position[2] + (z - position[2]) * weight
+    if (walkable(nx, nz, position[1], liveStore.getState().seats)) {
+      position[0] = nx
+      position[1] = floorHeight(nx, nz)
+      position[2] = nz
+    }
+  }
+}
+
+export function remotePose(id: string, out: AvatarPose) {
+  poseAt(copies.get(id) ?? noPoses, roomTime() - Math.max(115, rtt / 2 + 95), out)
+}
+
+export function seatRequest(action: 'sit' | 'stand', id?: string) {
+  if (!canWalk() || seatBusy) return
+  seatBusy = true
+  socket?.timeout(2200).emit('room:seat', { action, id }, (error, result) => {
+    seatBusy = false
+    if (error || !result.ok) connectionStore.setState({
+      message: error ? 'O pedido do assento demorou demais.' : messages['code' in result ? result.code : ''] ?? 'O assento não pôde ser alterado.',
+    })
+    else connectionStore.setState({ message: '' })
+  })
+}
+
+function transmitShow(command: SharedCommand) {
+  if (!canWalk() || connectionStore.getState().role !== 'Director') return
+  socket?.timeout(2200).emit('room:show', command, (error, result) => {
+    if (error || !result.ok) connectionStore.setState({
+      message: error ? 'Sem resposta da direção.' : messages['code' in result ? result.code : ''] ?? 'O ajuste não foi aplicado.',
+    })
+  })
+}
+
+export function sendShared(command: SharedCommand) {
+  if (command.key === 'intensity' || command.key === 'speed') {
+    pendingShow = command
+    showTimer ??= setTimeout(() => {
+      showTimer = undefined
+      if (pendingShow) transmitShow(pendingShow)
+      pendingShow = undefined
+    }, 125)
+  } else {
+    if (showTimer) clearTimeout(showTimer)
+    showTimer = undefined
+    pendingShow = undefined
+    transmitShow(command)
+  }
+}

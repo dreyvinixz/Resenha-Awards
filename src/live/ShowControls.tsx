@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { cameras, playerCamera, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
+import { connectionStore, sendShared } from './multiplayer/connection'
 
 const presets = Object.keys(cameras) as CameraMode[]
 const media = Object.keys(slides) as Slide[]
@@ -12,6 +13,9 @@ const format = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximu
 export function ShowControls() {
   const [open, setOpen] = useState(false)
   const { show, nearby, seated, captured, position, fps, frameMs, calls, triangles, video } = useStore(liveStore)
+  const online = useStore(connectionStore, state => state.status === 'online')
+  const role = useStore(connectionStore, state => state.role)
+  const canDirect = online && role === 'Director'
   const exploring = playerCamera(show.camera)
 
   return <>
@@ -31,15 +35,16 @@ export function ShowControls() {
           {presets.map(key => <option key={key} value={key}>{cameras[key]}</option>)}
         </select>
       </label>
-      <LightingControls state={show.lighting} />
+      <LightingControls state={show.lighting} canDirect={canDirect} />
       <label>Conteúdo do telão
-        <select value={show.slide} onChange={event => direct({ type: 'slide', value: event.target.value as Slide })}>
+        <select value={show.slide} disabled={!canDirect} onChange={event => sendShared({ key: 'slide', value: event.target.value as Slide })}>
           {media.map(key => <option key={key} value={key}>{slides[key]}</option>)}
         </select>
       </label>
       {show.slide === 'video' && <p className="live-media-state" role="status">{{
         idle: 'Preparando vídeo', loading: 'Carregando vídeo', playing: 'Vídeo em reprodução', error: 'Vídeo indisponível',
       }[video]}</p>}
+      {online && !canDirect && <p className="live-lighting-note">A apresentação é controlada pela Direção.</p>}
       <label>Qualidade gráfica
         <select value={show.quality} onChange={event => direct({ type: 'quality', value: event.target.value as keyof typeof qualities })}>
           {qualityPresets.map(key => <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>)}

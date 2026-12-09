@@ -32,7 +32,7 @@ function Runtime({ onContextLost }: { onContextLost: () => void }) {
     if (sample.current.elapsed < 0.75) return
     const { frames, elapsed } = sample.current
     liveStore.setState({
-      position: actor.position.toArray(),
+      position: [...actor.position],
       fps: Math.round(frames / elapsed),
       frameMs: Math.round(elapsed * 10000 / frames) / 10,
       calls: gl.info.render.calls,

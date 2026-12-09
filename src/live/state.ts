@@ -1,5 +1,8 @@
 import { createStore } from 'zustand/vanilla'
-import { cameras, floorHeight, playerCamera, playerRadius, qualities, room, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
+import { cameras, playerCamera, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
+import { createSeats, seatReach } from './multiplayer/rules.mjs'
+
+export { createSeats, walkable } from './multiplayer/rules.mjs'
 
 import { createLightingState, selectLightingPreset, setLightingParameter, type LightingSetting, type LightingState } from './lighting/LightingState.ts'
 import type { LightingPreset } from './lighting/LightingPresets.ts'
@@ -15,24 +18,9 @@ export interface Seat {
   readonly occupant: string | null
 }
 
-export function createSeats(layout: typeof seating = seating): Seat[] {
-  return Array.from({ length: layout.rows }, (_, rowIndex) => {
-    const row = String.fromCharCode(65 + rowIndex)
-    const z = layout.firstRowZ + rowIndex * layout.rowSpacing
-    return Array.from({ length: layout.perSide * 2 }, (_, index): Seat => {
-      const side = index < layout.perSide ? -1 : 1
-      const offset = side < 0 ? layout.perSide - index - 1 : index - layout.perSide
-      const x = side * (layout.firstSeatX + offset * layout.seatSpacing)
-      const number = index + 1
-      return { id: `${row}-${number}`, row, number, position: [x, 0, z], yaw: 0,
-        anchor: [x, 0.47, z - 0.09], exit: [x, 0, z - 0.97], occupant: null }
-    })
-  }).flat()
-}
-
 export function nearestSeat(seats: readonly Seat[], x: number, z: number) {
   let nearest: Seat | undefined
-  let best = 1.06
+  let best = seatReach
   for (const seat of seats) {
     const distance = Math.hypot(seat.position[0] - x, seat.position[2] - z)
     if (!seat.occupant && distance <= best) {
@@ -52,18 +40,10 @@ export function applySeatCommand(seats: readonly Seat[], command: SeatCommand, p
   if (command.type === 'sit') {
     if (seat.occupant || seats.some(item => item.occupant === command.participantId)
       || Math.abs(position[1] - seat.position[1]) > 0.3
-      || Math.hypot(position[0] - seat.position[0], position[2] - seat.position[2]) > 1.06) return seats
+      || Math.hypot(position[0] - seat.position[0], position[2] - seat.position[2]) > seatReach) return seats
   } else if (seat.occupant !== command.participantId) return seats
 
   return seats.map(item => item === seat ? { ...seat, occupant: command.type === 'sit' ? command.participantId : null } : item)
-}
-
-export function walkable(x: number, z: number, height: number, seats: readonly Seat[]) {
-  if (Math.abs(x) > room.halfWidth - 0.66 || z < -13.15 || z > room.rear - 0.65) return false
-  if (Math.abs(floorHeight(x, z) - height) > 0.25) return false
-  if (Math.abs(x) > 7.1 && z < -11.2 && z > -13.15) return false
-  return !seats.some(seat => Math.abs(seat.position[0] - x) < 0.46 + playerRadius
-    && Math.abs(seat.position[2] - z) < 0.46 + playerRadius)
 }
 
 export interface Presentation {
@@ -116,7 +96,6 @@ export function createLiveStore(layout = seating) {
 }
 
 export const liveStore = createLiveStore()
-export const participantId = 'local-participant'
 
 export function direct(command: ShowCommand) {
   const { show } = liveStore.getState()

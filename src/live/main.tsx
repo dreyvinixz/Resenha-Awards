@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { ShowControls } from './ShowControls'
 import { SceneMessage } from './SceneMessage'
 import { lightingAudio } from './lighting/AudioAnalyzer'
+import { startRoom } from './multiplayer/connection'
+import { ConnectionHud } from './multiplayer/ConnectionHud'
 import './live.css'
 
 const Scene = lazy(() => import('./Scene'))
@@ -17,6 +19,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 function Live() {
   const [lost, setLost] = useState(false)
   useEffect(() => () => lightingAudio.dispose(), [])
+  useEffect(() => { if (!lost) return startRoom() }, [lost])
   const onContextLost = useCallback(() => {
     lightingAudio.dispose()
     setLost(true)
@@ -25,7 +28,7 @@ function Live() {
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
     </SceneBoundary>
-    {!lost && <ShowControls />}
+    {!lost && <><ShowControls /><ConnectionHud /></>}
   </main>
 }
 

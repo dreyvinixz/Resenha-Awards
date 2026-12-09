@@ -27,7 +27,7 @@ export function CameraController() {
     let fov = 63
     if (mode === 'first' || mode === 'third') {
       const { position, yaw, pitch } = actor
-      w.pivot.copy(position)
+      w.pivot.set(...position)
       w.pivot.y += seated ? 0.76 : 1.66
       w.euler.set(pitch, yaw, 0, 'YXZ')
       if (mode === 'first') {

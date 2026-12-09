@@ -63,3 +63,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-bands meter { width: 100%; height: 7px; accent-color: #dfab7e }
 .live-bands meter::-webkit-meter-bar { border: none; background: #34334f; border-radius: 4px }
 .live-bands meter::-webkit-meter-optimum-value { background: #dfab7e; border-radius: 4px }
+.live-connection { position: absolute; top: clamp(57px,7vw,84px); left: clamp(14px,2.5vw,36px); z-index: 1; color: #d7d8e9; max-width: min(345px, calc(100% - 28px)); font-size: 11px }
+.live-connection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 5px 7px; width: fit-content; background: #111323e8; border: 1px solid #414260; border-radius: 4px; font-variant-numeric: tabular-nums }
+.live-connection-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #ac96ad }
+.live-connection-dot[data-status="online"] { background: #7ccbba }
+.live-connection-dot[data-status="reconnecting"], .live-connection-dot[data-status="connecting"] { background: #eeb480 }
+.live-connection button, .live-connection-actions a { color: #f2cfad; background: #202134; border: 1px solid #51516e; border-radius: 4px; cursor: pointer; padding: 3px 6px; text-decoration: none }
+.live-connection-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px }
+.live-connection-note { margin: 6px 0 0; width: fit-content; max-width: 100%; padding: 5px 7px; border-radius: 4px; background: #111323ea }
+.live-roster { margin: 6px 0 0; max-height: 220px; overflow: auto; list-style: none; background: #131627f2; border: 1px solid #51516e; border-radius: 4px; padding: 4px 7px }
+.live-roster li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0 }
+.live-roster strong { font-weight: 500 }
+.live-roster small { color: #e6bf9a }
+.live-controls select:disabled, .live-controls input:disabled { opacity: .63 }

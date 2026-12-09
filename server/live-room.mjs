@@ -1,0 +1,291 @@
+import { Server } from 'socket.io'
+import { randomBytes } from 'node:crypto'
+import { createSeats, lightingKeys, liveSocketPath, move, scheduleTicks, seatReach, slides, wrapAngle } from '../src/live/multiplayer/rules.mjs'
+
+const channel = 'auditorium'
+const defaultGraceMs = 12000
+const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+const localAddress = address => localHosts.has(address) || address === '::ffff:127.0.0.1'
+const idList = value => new Set((value || '').split(',').map(id => id.trim()).filter(id => /^\d{17,20}$/.test(id)))
+const integer = (value, fallback, low, high) => {
+  const number = Number(value || fallback)
+  return Number.isInteger(number) && number >= low && number <= high ? number : fallback
+}
+const currentOrigin = req => {
+  const origin = req.headers.origin
+  if (!origin) return true
+  try {
+    const url = new URL(origin)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.host === req.headers.host
+  } catch { return false }
+}
+const localRequest = req => {
+  try {
+    return localAddress(req.socket.remoteAddress) && localHosts.has(new URL(`http://${req.headers.host}`).hostname) && currentOrigin(req)
+  } catch { return false }
+}
+const safeName = name => Array.from(String(name ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()).slice(0, 28).join('') || 'Participante'
+const speedRange = [0.25, 1.8]
+const intensityRange = [0.15, 1.4]
+const axis = value => value === -1 || value === 0 || value === 1
+const q = value => Math.round(value * 1000)
+const reply = (ack, code) => { if (typeof ack === 'function') ack(code ? { ok: false, code } : { ok: true }) }
+
+/** Attaches the room transport to the application's existing HTTP server. */
+export function attachLiveRoom(http, { session, host, env = process.env }) {
+  const capacity = integer(env.RESENHA_LIVE_CAPACITY, 32, 1, 128)
+  const hz = integer(env.RESENHA_LIVE_HZ, 20, 5, 40)
+  const graceMs = integer(env.RESENHA_LIVE_GRACE_MS, defaultGraceMs, 500, 60000)
+  const guestsEnabled = env.RESENHA_LIVE_LOCAL_GUESTS === 'true'
+    && env.NODE_ENV !== 'production' && !env.RENDER && localHosts.has(host)
+  const directorGuest = guestsEnabled && env.RESENHA_LIVE_GUEST_DIRECTOR_FIRST === 'true'
+  const directors = idList(env.RESENHA_LIVE_DIRECTORS)
+  const presenters = idList(env.RESENHA_LIVE_PRESENTERS)
+  const guests = new Map()
+  const participants = new Map()
+  const seats = createSeats()
+  const seatById = new Map(seats.map(seat => [seat.id, seat]))
+  const startedAt = Date.now()
+  let nextId = 1
+  let nextGuest = 1
+  let tick = 0
+  let stateVersion = 0
+  let stopTick
+  let presentation = { version: 0, slide: 'logo', cue: { preset: 'reception', startedAt },
+    previous: null, intensity: 1, speed: 1, motionAt: startedAt, motionSeconds: 0 }
+
+  const io = new Server(http, {
+    path: liveSocketPath, serveClient: false, transports: ['websocket'],
+    pingInterval: 10000, pingTimeout: 5000, connectTimeout: 8000, maxHttpBufferSize: 2048,
+    allowRequest: (req, callback) => callback(null, currentOrigin(req)),
+  })
+
+  function guestFromRequest(req) {
+    if (!guestsEnabled || !localRequest(req)) return null
+    const match = /(?:^|;\s*)resenha_live_guest=([A-Za-z0-9_-]{32})(?:;|$)/.exec(req.headers.cookie || '')
+    const guest = match && guests.get(match[1])
+    return guest && guest.exp > Date.now() ? guest : null
+  }
+
+  function identity(req) {
+    const member = session(req)
+    if (member && /^\d{17,20}$/.test(member.id) && Number.isFinite(member.exp)) {
+      return { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp,
+        role: directors.has(member.id) ? 'Director' : presenters.has(member.id) ? 'Presenter' : 'Participant' }
+    }
+    return guestFromRequest(req)
+  }
+
+  function guestTicket(req, res) {
+    if (!guestsEnabled || !localRequest(req)) return { status: 403, body: { ok: false } }
+    if (guestFromRequest(req) || session(req)) return { status: 200, body: { ok: true } }
+    for (const [token, guest] of guests) if (guest.exp <= Date.now()) guests.delete(token)
+    if (guests.size >= 512) return { status: 429, body: { ok: false } }
+    const token = randomBytes(24).toString('base64url')
+    const index = nextGuest++
+    const age = 6 * 60 * 60
+    guests.set(token, { key: `guest:${index}`, name: `Convidado ${index}`,
+      role: directorGuest && index === 1 ? 'Director' : 'Participant', exp: Date.now() + age * 1000 })
+    res.appendHeader('Set-Cookie', `resenha_live_guest=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}`)
+    return { status: 200, body: { ok: true } }
+  }
+
+  function roster() {
+    const people = Array.from(participants.values(), p => ({
+      id: p.id, name: p.name, role: p.role, avatar: p.avatar, connected: Boolean(p.socket), seatId: p.seatId,
+    }))
+    return { version: stateVersion, capacity, people, occupied: people.filter(p => p.seatId).length }
+  }
+
+  function frame(now) {
+    return { tick, at: now, poses: Array.from(participants.values(), p =>
+      [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]) }
+  }
+
+  function broadcastRoster() {
+    stateVersion++
+    io.to(channel).emit('room:state', roster())
+  }
+
+  function release(p) {
+    if (p.seatId) {
+      const seat = seatById.get(p.seatId)
+      seat.occupant = null
+      p.seatId = null
+      p.position = [...seat.exit]
+    }
+    p.input = null
+    p.moving = false
+  }
+
+  function remove(p) {
+    release(p)
+    participants.delete(p.key)
+  }
+
+  function step() {
+    const now = Date.now()
+    let changed = false
+    for (const p of participants.values()) {
+      if (p.exp <= now) {
+        const connection = p.socket && io.sockets.sockets.get(p.socket)
+        remove(p)
+        if (connection) {
+          connection.emit('room:closed', 'EXPIRED')
+          connection.disconnect()
+        }
+        changed = true
+        continue
+      }
+      if (!p.socket && now >= p.reserveUntil) {
+        remove(p)
+        changed = true
+        continue
+      }
+      const input = p.input
+      if (input) {
+        p.processed = input.seq
+        p.yaw = p.seatId ? 0 : input.yaw
+      }
+      const valid = p.socket && input && !p.seatId && now - p.lastUpdate <= 350
+      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats))
+    }
+    if (changed) broadcastRoster()
+    tick++
+    io.to(channel).volatile.emit('room:frame', frame(now))
+    if (!participants.size) { stopTick?.(); stopTick = undefined }
+  }
+
+  io.use((socket, next) => {
+    const who = identity(socket.request)
+    const code = !who ? 'AUTH_REQUIRED' : !participants.has(who.key) && participants.size >= capacity ? 'ROOM_FULL' : null
+    if (code) {
+      const error = new Error(code)
+      error.data = { code, localGuest: guestsEnabled && localRequest(socket.request) }
+      return next(error)
+    }
+    socket.data.who = who
+    next()
+  })
+
+  io.on('connection', socket => {
+    const who = socket.data.who
+    let p = participants.get(who.key)
+    if (p && !p.socket && p.reserveUntil <= Date.now()) { remove(p); p = undefined }
+    if (!p && participants.size >= capacity) {
+      socket.emit('room:closed', 'ROOM_FULL')
+      socket.disconnect()
+      return
+    }
+    if (!p) {
+      const id = String(nextId++)
+      const slot = (Number(id) - 1) % 32
+      const x = slot === 0 ? 0 : ((slot % 8) - 3.5) * 1.04
+      p = { key: who.key, id, avatar: 'helmet', position: [x, 0, 11.3 + Math.floor(slot / 8) * 0.8], yaw: 0,
+        socket: null, seatId: null, moving: false, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
+      participants.set(who.key, p)
+    }
+    const old = p.socket && io.sockets.sockets.get(p.socket)
+    Object.assign(p, { socket: socket.id, role: who.role, name: who.name, exp: who.exp, input: null, processed: 0, reserveUntil: 0 })
+    if (old) { old.emit('room:closed', 'REPLACED'); old.disconnect() }
+
+    const active = () => p.socket === socket.id && participants.get(p.key) === p && p.exp > Date.now()
+    let lastIntent = 0
+    let lastClock = 0
+    let lastShow = 0
+    let windowAt = Date.now()
+    let packets = 0
+    socket.use((_, next) => {
+      const now = Date.now()
+      if (now - windowAt >= 1000) { windowAt = now; packets = 0 }
+      if (++packets > hz * 4 + 16) {
+        if (packets === hz * 4 + 17) {
+          socket.emit('room:closed', 'RATE_LIMIT')
+          socket.disconnect()
+        }
+        return
+      }
+      if (active()) next()
+    })
+
+    socket.on('room:input', value => {
+      if (!Array.isArray(value) || value.length !== 4) return
+      const [seq, forward, strafe, yaw] = value
+      if (!Number.isSafeInteger(seq) || seq <= (p.input?.seq ?? p.processed) || seq > 1000000000
+        || !axis(forward) || !axis(strafe) || !Number.isFinite(yaw) || Math.abs(yaw) > Math.PI + 0.001) return
+      p.lastUpdate = Date.now()
+      p.input = { seq, forward, strafe, yaw: wrapAngle(yaw) }
+    })
+
+    socket.on('room:seat', (request, ack) => {
+      const now = Date.now()
+      if (now - lastIntent < 200) return reply(ack, 'TOO_FAST')
+      lastIntent = now
+      if (request?.action === 'stand') {
+        if (!p.seatId) return reply(ack, 'NOT_SEATED')
+        release(p)
+      } else if (request?.action === 'sit') {
+        const seat = seatById.get(request.id)
+        if (!seat) return reply(ack, 'BAD_SEAT')
+        if (p.seatId || seat.occupant) return reply(ack, 'OCCUPIED')
+        const [x, y, z] = p.position
+        if (Math.abs(y - seat.position[1]) > 0.3 || Math.hypot(x - seat.position[0], z - seat.position[2]) > seatReach) return reply(ack, 'TOO_FAR')
+        seat.occupant = p.id
+        p.seatId = seat.id
+        p.position = [...seat.anchor]
+        p.yaw = seat.yaw
+        p.input = null
+        p.moving = false
+      } else return reply(ack, 'BAD_SEAT')
+      broadcastRoster()
+      socket.emit('room:pose', frame(now))
+      reply(ack)
+    })
+
+    socket.on('room:show', (request, ack) => {
+      if (p.role !== 'Director') return reply(ack, 'FORBIDDEN')
+      const now = Date.now()
+      if (now - lastShow < 75) return reply(ack, 'TOO_FAST')
+      lastShow = now
+      const { key, value } = request ?? {}
+      if (key === 'preset' && lightingKeys.includes(value)) {
+        presentation = { ...presentation, previous: presentation.cue, cue: { preset: value, startedAt: now } }
+      } else if (key === 'slide' && typeof value === 'string' && Object.hasOwn(slides, value)) {
+        presentation = { ...presentation, slide: value }
+      } else if (key === 'intensity' && Number.isFinite(value) && value >= intensityRange[0] && value <= intensityRange[1]) {
+        presentation = { ...presentation, intensity: value }
+      } else if (key === 'speed' && Number.isFinite(value) && value >= speedRange[0] && value <= speedRange[1]) {
+        const phase = presentation.motionSeconds + Math.max(0, now - presentation.motionAt) * presentation.speed / 1000
+        presentation = { ...presentation, speed: value, motionAt: now, motionSeconds: phase }
+      } else return reply(ack, 'BAD_SHOW')
+      presentation.version++
+      io.to(channel).emit('room:show', presentation)
+      reply(ack)
+    })
+
+    socket.on('room:clock', ack => {
+      const now = Date.now()
+      if (typeof ack === 'function' && now - lastClock >= 350) {
+        lastClock = now
+        ack(now)
+      }
+    })
+
+    socket.on('disconnect', reason => {
+      if (p.socket !== socket.id || participants.get(p.key) !== p) return
+      p.socket = null
+      p.input = null
+      p.moving = false
+      if (reason === 'client namespace disconnect' || reason === 'server namespace disconnect') remove(p)
+      else p.reserveUntil = Date.now() + graceMs
+      broadcastRoster()
+    })
+
+    socket.join(channel)
+    socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()), presentation })
+    broadcastRoster()
+    stopTick ??= scheduleTicks(hz, step)
+  })
+
+  return { guestTicket }
+}

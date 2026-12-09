@@ -13,7 +13,8 @@
     "start": "node server.js",
     "setup:local": "node scripts/setup-local.js",
     "typecheck": "tsc --noEmit",
-    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs"
+    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs src/live/multiplayer/interpolation.test.mjs server/live-room.test.mjs",
+    "load:live": "node scripts/live/load.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -29,6 +30,8 @@
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4",
     "three": "0.187.0",
     "zustand": "5.1.0"
   },

@@ -1,16 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
-import { MathUtils, Vector3 } from 'three'
-import { cameras, floorHeight, playerCamera, spawn } from './configuration'
-import { applySeatCommand, direct, liveStore, nearestSeat, participantId, walkable } from './state'
+import { MathUtils } from 'three'
+import { cameras, playerCamera } from './configuration'
+import { direct, liveStore, nearestSeat } from './state'
+import { actor } from './multiplayer/actor'
+import { canWalk, correctPosition, seatRequest, setMovement } from './multiplayer/connection'
+import { move } from './multiplayer/rules.mjs'
 
-export const actor = {
-  position: new Vector3(...spawn),
-  yaw: 0,
-  pitch: -0.025,
-  gait: 0,
-  moving: 0,
-}
+export { actor } from './multiplayer/actor'
 
 const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD']
 const cameraKeys = Object.keys(cameras) as Array<keyof typeof cameras>
@@ -19,14 +16,7 @@ function interact() {
   const { seats, seated, nearby } = liveStore.getState()
   const target = seated ?? nearby
   if (!target) return
-  const updated = applySeatCommand(seats, {
-    type: seated ? 'stand' : 'sit', seatId: target.id, participantId,
-  }, actor.position.toArray())
-  if (updated === seats) return
-  actor.position.set(...(seated ? target.exit : target.anchor))
-  actor.yaw = target.yaw
-  actor.pitch = -0.07
-  liveStore.setState({ seats: updated, seated: seated ? null : target, nearby: null, position: actor.position.toArray() })
+  seatRequest(seated ? 'stand' : 'sit', target.id)
 }
 
 const pressed = new Set<string>()
@@ -113,33 +103,18 @@ export function PlayerController() {
     const { position } = actor
     const { show, seated, seats, nearby } = liveStore.getState()
     const dt = Math.min(delta, 0.075)
-    const active = playerCamera(show.camera)
-    const forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
-    const strafe = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
-    const oldX = position.x
-    const oldZ = position.z
+    const active = canWalk() && playerCamera(show.camera)
+    const forward = active ? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) : 0
+    const strafe = active ? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) : 0
+    setMovement(seated ? 0 : forward, seated ? 0 : strafe, actor.yaw)
+    let moving = false
     if (active && !seated && (forward || strafe)) {
-      const steps = Math.ceil(dt / (1 / 90))
-      const distance = dt * 3.4 / (Math.hypot(forward, strafe) * steps)
-      const sin = Math.sin(actor.yaw)
-      const cos = Math.cos(actor.yaw)
-      const dx = (strafe * cos - forward * sin) * distance
-      const dz = (-strafe * sin - forward * cos) * distance
-      for (let i = 0; i < steps; i++) {
-        if (walkable(position.x + dx, position.z, position.y, seats)) {
-          position.x += dx
-          position.y = floorHeight(position.x, position.z)
-        }
-        if (walkable(position.x, position.z + dz, position.y, seats)) {
-          position.z += dz
-          position.y = floorHeight(position.x, position.z)
-        }
-      }
+      moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats)
     }
-    const speed = Math.hypot(position.x - oldX, position.z - oldZ)
-    actor.moving = MathUtils.damp(actor.moving, speed > 0.0001 ? 1 : 0, 12, dt)
+    correctPosition(dt)
+    actor.moving = MathUtils.damp(actor.moving, moving ? 1 : 0, 12, dt)
     actor.gait += dt * 11 * actor.moving
-    const candidate = active && !seated ? nearestSeat(seats, position.x, position.z) ?? null : null
+    const candidate = active && !seated ? nearestSeat(seats, position[0], position[2]) ?? null : null
     if (candidate !== nearby) liveStore.setState({ nearby: candidate })
   }, -3)
 

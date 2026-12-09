@@ -1,5 +1,6 @@
 import { useStore } from 'zustand'
 import { direct } from '../state'
+import { roomTime, sendShared } from '../multiplayer/connection'
 import { lightingAudio, lightingAudioStore } from './AudioAnalyzer'
 import { lightingPresets, type LightingPreset } from './LightingPresets'
 import { parameterBounds, type LightingSetting, type LightingSettings, type LightingState } from './LightingState'
@@ -16,7 +17,8 @@ const rangeKeys = Object.keys(ranges) as Array<keyof typeof ranges>
 const bands = { bass: 'Graves', mid: 'Médios', treble: 'Agudos' } as const
 
 function setting(value: LightingSetting) {
-  direct({ type: 'lightingParameter', value, at: Date.now() })
+  if (value.key === 'intensity' || value.key === 'speed') sendShared(value)
+  else direct({ type: 'lightingParameter', value, at: roomTime() })
 }
 
 function TrackControls() {
@@ -40,12 +42,12 @@ function TrackControls() {
   </>
 }
 
-export function LightingControls({ state }: { state: LightingState }) {
+export function LightingControls({ state, canDirect }: { state: LightingState; canDirect: boolean }) {
   const { cue, settings } = state
-  const active = activeLightingPreset(cue, Date.now())
+  const active = activeLightingPreset(cue, roomTime())
   return <>
     <label>Iluminação
-      <select value={active} onChange={event => direct({ type: 'lighting', value: event.target.value as LightingPreset, at: Date.now() })}>
+      <select value={active} disabled={!canDirect} onChange={event => sendShared({ key: 'preset', value: event.target.value as LightingPreset })}>
         {presetKeys.map(key => <option key={key} value={key}>{lightingPresets[key].title}</option>)}
       </select>
     </label>
@@ -55,7 +57,7 @@ export function LightingControls({ state }: { state: LightingState }) {
       {rangeKeys.map(key => <label key={key}>
         <span>{ranges[key]} <output>{Math.round(settings[key] * 100)}%</output></span>
         <input type="range" min={parameterBounds[key][0]} max={parameterBounds[key][1]} step={0.05}
-          value={settings[key]} aria-label={ranges[key]}
+          value={settings[key]} disabled={!canDirect && (key === 'intensity' || key === 'speed')} aria-label={ranges[key]}
           onChange={event => setting({ key, value: event.target.valueAsNumber })} />
       </label>)}
       <label>Movimento reduzido

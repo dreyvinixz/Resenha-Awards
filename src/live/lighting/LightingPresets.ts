@@ -1,3 +1,7 @@
+import { lightingKeys } from '../multiplayer/rules.mjs'
+
+export type LightingPreset = typeof lightingKeys[number]
+
 export interface LightingPalette {
   left: number
   right: number
@@ -66,6 +70,4 @@ export const lightingPresets = {
     ambient: 0.25, audience: 0.04, key: 0, side: 0, beam: 0, width: 0.62, stair: 0.17, architecture: 0.04,
     aim: [[5.2, -9], [2.8, -10], [1.1, -11]], sweep: 0, depth: 0, rate: 0,
   },
-} as const satisfies Record<string, LightingLook>
-
-export type LightingPreset = keyof typeof lightingPresets
+} as const satisfies Record<LightingPreset, LightingLook>
