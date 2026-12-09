@@ -13,7 +13,7 @@
     "start": "node server.js",
     "setup:local": "node scripts/setup-local.js",
     "typecheck": "tsc --noEmit",
-    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs"
+    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs"
   },
   "engines": {
     "node": ">=22.13.0"

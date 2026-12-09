@@ -48,3 +48,18 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .live-hud { padding-bottom: 12px }
   .live-help { max-width: 330px; margin-inline: auto; line-height: 1.65 }
 }
+.live-lighting-advanced { margin: 0 0 10px; border: 1px solid #555570; border-radius: 4px; padding: 7px 8px; color: #d6cde1; font-size: 12px }
+.live-lighting-advanced summary { cursor: pointer; color: #edd7bd }
+.live-lighting-advanced[open] summary { margin-bottom: 10px }
+.live-lighting-advanced label > span { display: flex; justify-content: space-between; gap: 4px }
+.live-lighting-advanced output { color: #e7b583; font-variant-numeric: tabular-nums }
+.live-lighting-advanced input[type="range"] { width: 100%; margin: 0; accent-color: #e7ac74 }
+.live-lighting-note { margin: -3px 0 8px; color: #d7b990; font-size: 11px }
+.live-track { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px }
+.live-track button { padding: 5px 8px; border: 1px solid #666383; border-radius: 4px; background: #24243c; color: #f5dcc1; cursor: pointer }
+.live-track button:disabled { opacity: .65; cursor: default }
+.live-bands { display: grid; gap: 4px; margin: 9px 0 2px }
+.live-bands > div { display: grid; grid-template-columns: 42px 1fr; gap: 6px; align-items: center; font-size: 10px }
+.live-bands meter { width: 100%; height: 7px; accent-color: #dfab7e }
+.live-bands meter::-webkit-meter-bar { border: none; background: #34334f; border-radius: 4px }
+.live-bands meter::-webkit-meter-optimum-value { background: #dfab7e; border-radius: 4px }

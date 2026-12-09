@@ -43,12 +43,6 @@ export const cameras = {
 export type CameraMode = keyof typeof cameras
 export const playerCamera = (camera: CameraMode) => camera === 'first' || camera === 'third'
 
-export const lighting = {
-  ceremony: { title: 'Cerimônia', blue: '#559cff', gold: '#ffc376', violet: '#a87cff', ambient: '#b5bbf2', intensity: 0.78 },
-  rehearsal: { title: 'Ensaio', blue: '#a9d9ff', gold: '#ffe3b2', violet: '#adbfff', ambient: '#eff3ff', intensity: 1.3 },
-  finale: { title: 'Finale', blue: '#657aff', gold: '#ffc47f', violet: '#e25eff', ambient: '#d0aaff', intensity: 0.67 },
-} as const
-
 export const slides = {
   logo: 'Logotipo',
   opening: 'Abertura',

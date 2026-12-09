@@ -1,5 +1,8 @@
 import { createStore } from 'zustand/vanilla'
-import { cameras, floorHeight, lighting, playerCamera, playerRadius, qualities, room, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
+import { cameras, floorHeight, playerCamera, playerRadius, qualities, room, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
+
+import { createLightingState, selectLightingPreset, setLightingParameter, type LightingSetting, type LightingState } from './lighting/LightingState.ts'
+import type { LightingPreset } from './lighting/LightingPresets.ts'
 
 export interface Seat {
   readonly id: string
@@ -65,7 +68,7 @@ export function walkable(x: number, z: number, height: number, seats: readonly S
 
 export interface Presentation {
   camera: CameraMode
-  lighting: keyof typeof lighting
+  lighting: LightingState
   slide: Slide
   quality: keyof typeof qualities
   effects: boolean
@@ -73,17 +76,22 @@ export interface Presentation {
 
 export type ShowCommand =
   | { type: 'camera'; value: CameraMode }
-  | { type: 'lighting'; value: keyof typeof lighting }
+  | { type: 'lighting'; value: LightingPreset; at: number }
+  | { type: 'lightingParameter'; value: LightingSetting; at: number }
   | { type: 'slide'; value: Slide }
   | { type: 'quality'; value: keyof typeof qualities }
   | { type: 'effects'; value: boolean }
 
-const initialShow: Presentation = { camera: 'overview', lighting: 'ceremony', slide: 'logo', quality: 'medium', effects: true }
-
 export function applyShowCommand(show: Presentation, command: ShowCommand): Presentation {
   switch (command.type) {
     case 'camera': return Object.hasOwn(cameras, command.value) ? { ...show, camera: command.value } : show
-    case 'lighting': return Object.hasOwn(lighting, command.value) ? { ...show, lighting: command.value } : show
+    case 'lighting':
+    case 'lightingParameter': {
+      const next = command.type === 'lighting'
+        ? selectLightingPreset(show.lighting, command.value, command.at)
+        : setLightingParameter(show.lighting, command.value, command.at)
+      return next === show.lighting ? show : { ...show, lighting: next }
+    }
     case 'slide': return Object.hasOwn(slides, command.value) ? { ...show, slide: command.value } : show
     case 'quality': return Object.hasOwn(qualities, command.value) ? { ...show, quality: command.value } : show
     case 'effects': return typeof command.value === 'boolean' ? { ...show, effects: command.value } : show
@@ -93,7 +101,7 @@ export function applyShowCommand(show: Presentation, command: ShowCommand): Pres
 
 export function createLiveStore(layout = seating) {
   return createStore(() => ({
-    show: initialShow,
+    show: { camera: 'overview', lighting: createLightingState(Date.now()), slide: 'logo', quality: 'medium', effects: true } as Presentation,
     seats: createSeats(layout) as readonly Seat[],
     seated: null as Seat | null,
     nearby: null as Seat | null,

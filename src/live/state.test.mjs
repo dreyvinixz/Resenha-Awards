@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cameras, floorHeight, lighting, qualities, seating, slides } from './configuration.ts'
+import { cameras, floorHeight, qualities, seating, slides } from './configuration.ts'
 import { applySeatCommand, applyShowCommand, createLiveStore, createSeats, nearestSeat, walkable } from './state.ts'
 
 test('creates 32 uniquely identified seats and accepts a different layout', () => {
@@ -59,7 +59,7 @@ test('walkable stage rises one step at a time and walls block player movement', 
 
 test('presentation accepts supported cues and rejects malformed values', () => {
   const { show } = createLiveStore().getState()
-  for (const [type, choices] of [['camera', cameras], ['lighting', lighting], ['slide', slides], ['quality', qualities]]) {
+  for (const [type, choices] of [['camera', cameras], ['slide', slides], ['quality', qualities]]) {
     for (const value of Object.keys(choices)) assert.equal(applyShowCommand(show, { type, value })[type], value)
     assert.equal(applyShowCommand(show, { type, value: 'invalid' }), show)
   }

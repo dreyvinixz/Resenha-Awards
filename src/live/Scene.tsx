@@ -2,14 +2,12 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { useStore } from 'zustand'
 import { PCFShadowMap } from 'three'
-import { Auditorium } from './Auditorium'
 import { Avatar } from './Avatar'
 import { CameraController } from './CameraController'
 import { qualities } from './configuration'
-import { Lighting } from './Lighting'
+import { LightingController } from './lighting/LightingController'
 import { actor, PlayerController } from './PlayerController'
 import { Seating } from './Seating'
-import { Stage } from './Stage'
 import { liveStore } from './state'
 import { SceneMessage } from './SceneMessage'
 
@@ -58,10 +56,8 @@ export default function Scene({ onContextLost }: { onContextLost: () => void }) 
   >
     <color attach="background" args={['#0b1120']} />
     <fog attach="fog" args={['#151b2d', 28, 53]} />
-    <Auditorium />
-    <Stage />
+    <LightingController />
     <Seating />
-    <Lighting />
     <Avatar />
     <PlayerController />
     <CameraController />

@@ -1,7 +1,8 @@
 import { RoundedBox } from '@react-three/drei'
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, MeshBasicMaterial, MeshStandardMaterial } from 'three'
+import { BoxGeometry, MeshStandardMaterial } from 'three'
 import { room } from './configuration'
+import type { LightingAccents } from './lighting/LightingController'
 import { Batch, series, type Placement } from './geometry'
 
 const aisleLights: Placement[] = series(24).flatMap(index =>
@@ -14,13 +15,11 @@ const acousticPanels: Placement[] = series(42).flatMap(index => [-1, 1].map(side
   scale: [1, 0.85 + (index % 4) * 0.045, 1],
 })))
 
-export function Auditorium() {
+export function Auditorium({ lighting }: { lighting: LightingAccents }) {
   const kit = useMemo(() => ({
     dash: new BoxGeometry(0.05, 0.018, 0.32),
     ceiling: new BoxGeometry(0.04, 0.036, 2.8),
     panel: new BoxGeometry(0.28, 5.7, 0.42),
-    light: new MeshBasicMaterial({ color: '#5686cd' }),
-    wash: new MeshBasicMaterial({ color: '#397ccf' }),
     acoustic: new MeshStandardMaterial({ color: '#151d30', roughness: 0.72, metalness: 0.35 }),
   }), [])
   useEffect(() => () => { Object.values(kit).forEach(asset => asset.dispose()) }, [kit])
@@ -39,13 +38,11 @@ export function Auditorium() {
         <boxGeometry args={[0.32, room.height, 33]} />
         <meshStandardMaterial color="#111522" roughness={0.87} />
       </mesh>
-      <mesh position={[side * 13.75, 1.4, -0.5]}>
+      <mesh position={[side * 13.75, 1.4, -0.5]} material={lighting.wall[0]}>
         <boxGeometry args={[0.15, 0.09, 32]} />
-        <meshBasicMaterial color="#425993" />
       </mesh>
-      <mesh position={[side * 13.72, 7.72, -0.5]}>
+      <mesh position={[side * 13.72, 7.72, -0.5]} material={lighting.wall[1]}>
         <boxGeometry args={[0.10, 0.05, 32]} />
-        <meshBasicMaterial color="#4a396e" />
       </mesh>
       <mesh position={[side * 10.9, 0.005, 4]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[3.8, 21]} />
@@ -56,8 +53,8 @@ export function Auditorium() {
     <mesh position={[0, 5, 16]}><boxGeometry args={[28, 10, 0.28]} /><meshStandardMaterial color="#111724" /></mesh>
     <mesh position={[0, 9.84, -0.5]}><boxGeometry args={[28, 0.28, 33]} /><meshStandardMaterial color="#121521" /></mesh>
     <Batch geometry={kit.panel} material={kit.acoustic} placements={acousticPanels} />
-    <Batch geometry={kit.dash} material={kit.light} placements={aisleLights} />
-    <Batch geometry={kit.ceiling} material={kit.wash} placements={ceilingLights} />
+    <Batch geometry={kit.dash} material={lighting.aisle} placements={aisleLights} />
+    <Batch geometry={kit.ceiling} material={lighting.ceiling} placements={ceilingLights} />
     {series(7).map(index => <RoundedBox key={index} args={[27.5, 0.3, 0.45]} radius={0.09} smoothness={2} position={[0, 9.22, -14 + index * 4.48]}>
       <meshStandardMaterial color="#232839" metalness={0.72} roughness={0.42} />
     </RoundedBox>)}

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { cameras, lighting, playerCamera, qualities, slides, type CameraMode, type Slide } from './configuration'
+import { cameras, playerCamera, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
+import { LightingControls } from './lighting/LightingControls'
 
 const presets = Object.keys(cameras) as CameraMode[]
-const lightPresets = Object.keys(lighting) as Array<keyof typeof lighting>
 const media = Object.keys(slides) as Slide[]
 const qualityPresets = Object.keys(qualities) as Array<keyof typeof qualities>
 const format = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -31,11 +31,7 @@ export function ShowControls() {
           {presets.map(key => <option key={key} value={key}>{cameras[key]}</option>)}
         </select>
       </label>
-      <label>Iluminação
-        <select value={show.lighting} onChange={event => direct({ type: 'lighting', value: event.target.value as keyof typeof lighting })}>
-          {lightPresets.map(key => <option key={key} value={key}>{lighting[key].title}</option>)}
-        </select>
-      </label>
+      <LightingControls state={show.lighting} />
       <label>Conteúdo do telão
         <select value={show.slide} onChange={event => direct({ type: 'slide', value: event.target.value as Slide })}>
           {media.map(key => <option key={key} value={key}>{slides[key]}</option>)}

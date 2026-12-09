@@ -1,7 +1,8 @@
-import { Component, lazy, Suspense, useCallback, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ShowControls } from './ShowControls'
 import { SceneMessage } from './SceneMessage'
+import { lightingAudio } from './lighting/AudioAnalyzer'
 import './live.css'
 
 const Scene = lazy(() => import('./Scene'))
@@ -9,12 +10,17 @@ const Scene = lazy(() => import('./Scene'))
 class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { lightingAudio.dispose() }
   render() { return this.state.failed ? <SceneMessage kind="unavailable" /> : this.props.children }
 }
 
 function Live() {
   const [lost, setLost] = useState(false)
-  const onContextLost = useCallback(() => setLost(true), [])
+  useEffect(() => () => lightingAudio.dispose(), [])
+  const onContextLost = useCallback(() => {
+    lightingAudio.dispose()
+    setLost(true)
+  }, [])
   return <main className="live-room" aria-label="Resenha Awards · Auditório virtual">
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
