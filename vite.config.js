@@ -26,7 +26,7 @@ export default defineConfig({
               headers: { cookie: req.headers.cookie ?? '', host: req.headers.host ?? '' },
               signal: AbortSignal.timeout(1700),
             });
-            if (!access.ok) return controlDenied(req, res);
+            if (!access.ok) return controlDenied(req, res, access.status, Boolean((await access.json()).localDirector));
             res.setHeader('Cache-Control', 'no-store');
           } catch { return controlDenied(req, res, 503); }
         }

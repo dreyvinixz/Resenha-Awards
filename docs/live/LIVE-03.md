@@ -4,7 +4,7 @@ A LIVE-03 usa o mesmo auditório aprovado em `cd89ac5`, a iluminação de `bf023
 
 ## Operação
 
-Use o modo local documentado na [LIVE-02](LIVE-02.md). Inicie o servidor com `npm run dev` para usar o proxy do Vite, ou use `npm run build` seguido de `npm start` para servir o build. No ambiente local, abra o auditório em um perfil e entre como convidado. Quando `RESENHA_LIVE_GUEST_DIRECTOR_FIRST=true` está configurado, o primeiro ticket local recebe o papel Director e vê o link para a central. Abra a plateia em outros perfis para obter sessões independentes.
+Inicie o servidor com `npm run dev` para usar o proxy do Vite, ou use `npm run build` seguido de `npm start` para servir o build. A plateia entra automaticamente em `/live/`. Use perfis independentes para simular visitantes distintos. Para operar a central em desenvolvimento, inicie o Node ligado a `127.0.0.1` com `RESENHA_LIVE_LOCAL_DIRECTOR=true` e abra `/live/controle/`. Use **Entrar como diretor local** na tela de acesso. O modo local fica indisponível em produção e no Render. Em produção, apresentadores e diretores entram com Discord e recebem seus papéis das listas configuradas no servidor.
 
 1. Escolha uma cena na fila. **NEXT** prepara a próxima cena da fila no Preview. Os botões de seta reordenam a fila no servidor.
 2. Ajuste o conteúdo do telão, a luz, a câmera, o efeito, as fontes e a transição da cena. O modo Texto aceita título e subtítulo próprios. Esses ajustes ficam no navegador da direção até **TAKE**.
@@ -36,6 +36,7 @@ A câmera oficial reutiliza os planos fixos e acrescenta apresentadores, plateia
 
 ## Permissões
 
+- A entrada pública cria uma sessão anônima assinada e restrita ao papel Participant. Tanto a plateia anônima quanto a equipe continuam sujeitas à capacidade e às regras de assentos da sala. O ticket local de direção tem assinatura própria e requer ativação explícita em um servidor de desenvolvimento ligado ao loopback.
 - Director é identificado pelo servidor pelo cookie assinado do Discord ou pelo ticket de desenvolvimento local. A autorização é aplicada à página no Node, à rota correspondente no Vite e ao handshake do socket de controle.
 - Presenter pode ocupar as marcas laterais no palco e solicitar avanço. Director decide se aceita ou dispensa o pedido. O restante do palco continua navegável como na LIVE-02.
 - Participant conserva câmera, qualidade e áudio locais. O servidor rejeita comandos de direção sem a autorização correspondente.
@@ -44,6 +45,7 @@ A câmera oficial reutiliza os planos fixos e acrescenta apresentadores, plateia
 ## Validação executada
 
 - Build, typecheck, checagem de sintaxe e **25 testes** passaram. A suíte preserva os testes de assentos, movimentação, conexão e permissões, e adiciona agendamento, fila, retomada de mídia, interrupção, execução sequencial, catálogo, rejeições, fades por canal e solicitação de avanço do Presenter. A validação de identidade usa sessões Discord assinadas com chave de teste e convidados locais, sem contas Discord reais.
+- Após abrir a plateia sem login, a suíte passou a ter 27 testes. No Chrome, um visitante entrou sem Discord, a central pediu autorização e o diretor local fez TAKE no mesmo perfil de navegador. A plateia recebeu o preset de Abertura, com os controles globais bloqueados no auditório.
 - Em Chrome e Edge, o Preview da cena de finalistas deixou o Program em Recepção. O TAKE de Abertura chegou aos dois auditórios. Foram exercitados áudio com desbloqueio local, troca de iluminação, vídeo, loop, pausa, busca, correção de divergência, entrada tardia, reconexão e controle de volume local.
 - O teste alternou a câmera oficial de Travelling para Apresentadores, mantendo a câmera do outro navegador na visão pessoal e a posição do primeiro avatar estável. A saída da aba do diretor conservou a revisão e a reprodução. Ao reabrir a central, ela recebeu o Program ainda em andamento.
 - A central executou Revelação, Aplausos e passagem automática a Intervalo. O servidor autorizou a central somente para Director, inclusive pelo proxy do Vite. O teste de Presenter percorreu a sala até a marca do palco e confirmou que o pedido só avançou a fila depois do aceite da direção.

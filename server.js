@@ -51,7 +51,16 @@ const http = createServer(async (req,res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname==='/api/live/control-access' && req.method==='GET') {
     const allowed=live.canDirect(req);
-    return json(res,allowed?200:403,{allowed});
+    return json(res,allowed?200:403,{allowed,localDirector:live.canLocalDirect(req)});
+  }
+  if (url.pathname==='/api/live/audience' && req.method==='POST') {
+    const ok=live.audienceTicket(req,res);
+    return json(res,ok?200:403,{ok});
+  }
+  if (url.pathname==='/api/live/local-director' && req.method==='POST') {
+    if (!live.localDirectorTicket(req,res)) return controlDenied(req,res);
+    res.writeHead(303,{Location:'/live/controle/','Cache-Control':'no-store'});
+    return res.end();
   }
   if (url.pathname==='/api/live/guest' && req.method==='POST') {
     const {status,body}=live.guestTicket(req,res);
@@ -199,7 +208,7 @@ const http = createServer(async (req,res) => {
   const controlDir=path.join(dist,'live','controle').toLowerCase();
   const canonical=file.toLowerCase();
   if (canonical===controlDir || canonical.startsWith(controlDir+path.sep)) {
-    if (!live.canDirect(req)) return controlDenied(req,res);
+    if (!live.canDirect(req)) return controlDenied(req,res,403,live.canLocalDirect(req));
     res.setHeader('Cache-Control','no-store');
   }
   if (!file.startsWith(dist+path.sep) && file!==dist) {res.writeHead(403);return res.end();}

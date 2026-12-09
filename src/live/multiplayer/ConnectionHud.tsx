@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { connectionStore, localGuest, retryRoom } from './connection'
+import { connectionStore, retryRoom } from './connection'
 
 const labels = {
   connecting: 'Conectando',
   online: 'Conectado',
   reconnecting: 'Reconectando',
-  auth: 'Sessão necessária',
+  auth: 'Entrada indisponível',
   full: 'Sala cheia',
   closed: 'Desconectado',
 } as const
@@ -30,14 +30,17 @@ export function ConnectionHud() {
     </div>
     {state.message && <p className="live-connection-note" role="status">{state.message}</p>}
     {state.status === 'auth' && <div className="live-connection-actions">
-      <a href="/api/auth/discord?returnTo=%2Flive%2F">Entrar com Discord</a>
-      {state.guest && <button type="button" onClick={() => void localGuest()}>Entrar como convidado local</button>}
+      <button type="button" onClick={retryRoom}>Tentar novamente</button>
     </div>}
     {(state.status === 'full' || state.status === 'closed') && <div className="live-connection-actions">
       <button type="button" onClick={retryRoom}>Tentar novamente</button>
       {state.status === 'closed' && <a href="/api/auth/discord?returnTo=%2Flive%2F">Entrar com Discord</a>}
     </div>}
     {open && state.status === 'online' && <ul id="live-roster" className="live-roster">
+      <li className="live-connection-actions">
+        <a href="/api/auth/discord?returnTo=%2Flive%2F">Entrar como equipe</a>
+        <a href="/live/controle/" target="_blank" rel="noopener">Central de direção</a>
+      </li>
       {state.people.map(person => <li key={person.id} data-person={person.id}>
         <span className="live-connection-dot" data-status={person.connected ? 'online' : 'reconnecting'} aria-label={person.connected ? 'Conectado' : 'Reconectando'} />
         <strong>{person.name}{person.id === state.self ? ' (você)' : ''}</strong>

@@ -1,6 +1,7 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { createShowControl } from './show-control.mjs'
+import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
 import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
@@ -37,8 +38,10 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   const capacity = integer(env.RESENHA_LIVE_CAPACITY, 32, 1, 128)
   const hz = integer(env.RESENHA_LIVE_HZ, 20, 5, 40)
   const graceMs = integer(env.RESENHA_LIVE_GRACE_MS, defaultGraceMs, 500, 60000)
-  const guestsEnabled = env.RESENHA_LIVE_LOCAL_GUESTS === 'true'
-    && env.NODE_ENV !== 'production' && !env.RENDER && localHosts.has(host)
+  const localMode = env.NODE_ENV !== 'production' && !env.RENDER && localHosts.has(host)
+  const guestsEnabled = localMode && env.RESENHA_LIVE_LOCAL_GUESTS === 'true'
+  const canLocalDirect = req => localMode && env.RESENHA_LIVE_LOCAL_DIRECTOR === 'true' && localRequest(req)
+  const tickets = createLiveTickets(env.NODE_ENV === 'production' || Boolean(env.RENDER))
   const directorGuest = guestsEnabled && env.RESENHA_LIVE_GUEST_DIRECTOR_FIRST === 'true'
   const directors = idList(env.RESENHA_LIVE_DIRECTORS)
   const presenters = idList(env.RESENHA_LIVE_PRESENTERS)
@@ -76,10 +79,25 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   function identity(req) {
     const member = session(req)
     if (member && /^\d{17,20}$/.test(member.id) && Number.isFinite(member.exp)) {
-      return { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp,
-        role: directors.has(member.id) ? 'Director' : presenters.has(member.id) ? 'Presenter' : 'Participant' }
+      const role = directors.has(member.id) ? 'Director' : presenters.has(member.id) ? 'Presenter' : 'Participant'
+      if (role !== 'Participant') return { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
+      const local = canLocalDirect(req) ? tickets.read(req, 'director') : null
+      return local ?? { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
     }
-    return guestFromRequest(req)
+    const local = canLocalDirect(req) ? tickets.read(req, 'director') : null
+    return local ?? guestFromRequest(req) ?? tickets.read(req, 'audience')
+  }
+
+  function audienceTicket(req, res) {
+    if (!currentOrigin(req)) return false
+    if (!identity(req)) tickets.issue(req, res, 'audience')
+    return true
+  }
+
+  function localDirectorTicket(req, res) {
+    if (!canLocalDirect(req)) return false
+    tickets.issue(req, res, 'director')
+    return true
   }
 
   function guestTicket(req, res) {
@@ -326,5 +344,5 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
     stopTick ??= scheduleTicks(hz, step)
   })
 
-  return { guestTicket, canDirect: req => identity(req)?.role === 'Director' }
+  return { guestTicket, audienceTicket, localDirectorTicket, canLocalDirect, canDirect: req => identity(req)?.role === 'Director' }
 }

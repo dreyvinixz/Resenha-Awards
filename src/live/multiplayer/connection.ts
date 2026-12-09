@@ -14,7 +14,7 @@ export const connectionStore = createStore(() => ({
   role: null as Role | null,
   people: [] as Person[],
   occupied: 0, capacity: 32, latency: null as number | null,
-  guest: false, message: '',
+  message: '',
 }))
 
 const copies = new Map<string, TimedPose[]>()
@@ -213,13 +213,24 @@ const messages: Record<string, string> = {
   FORBIDDEN: 'Somente a direção pode alterar a apresentação.',
 }
 
+async function enterAudience() {
+  try {
+    const result = await fetch('/api/live/audience', { method: 'POST', signal: AbortSignal.timeout(3500) })
+    return result.ok
+  } catch { return false }
+}
+
 export function startRoom() {
   const connection: Socket<ServerEvents, ClientEvents> = io({
     path: liveSocketPath, transports: ['websocket'], autoConnect: false,
     reconnectionDelay: 500, reconnectionDelayMax: 3200,
   })
   socket = connection
-  connection.on('room:welcome', welcome => join(connection, welcome))
+  let refreshed = false
+  connection.on('room:welcome', welcome => {
+    refreshed = false
+    join(connection, welcome)
+  })
   connection.on('room:state', applyRoster)
   connection.on('room:show', applyShow)
   connection.on('show:scheduled', scheduleProgram)
@@ -239,15 +250,24 @@ export function startRoom() {
   connection.on('connect_error', error => {
     const data = error.data
     if (data?.code === 'AUTH_REQUIRED') {
+      if (!refreshed) {
+        refreshed = true
+        void enterAudience().then(ok => {
+          if (socket !== connection) return
+          if (ok) connection.connect()
+          else connectionStore.setState({ status: 'auth', message: 'A entrada pública está indisponível.' })
+        })
+        return
+      }
       forgetRoom()
-      connectionStore.setState({ status: 'auth', guest: Boolean(data.localGuest), message: '' })
+      connectionStore.setState({ status: 'auth', message: 'O navegador não confirmou a entrada na plateia.' })
     } else if (data?.code === 'ROOM_FULL') {
       forgetRoom()
       connectionStore.setState({ status: 'full', message: messages.ROOM_FULL })
     }
     else connectionStore.setState({ status: 'reconnecting', message: 'Tentando restabelecer a conexão…' })
   })
-  connection.connect()
+  void enterAudience().then(() => { if (socket === connection) connection.connect() })
   return () => {
     stopTimers()
     clearTimeout(scheduledTimer)
@@ -260,18 +280,8 @@ export function startRoom() {
 
 export function retryRoom() {
   connectionStore.setState({ status: 'connecting', message: '' })
-  socket?.connect()
-}
-
-export async function localGuest() {
-  connectionStore.setState({ status: 'connecting', message: '' })
-  try {
-    const response = await fetch('/api/live/guest', { method: 'POST' })
-    if (!response.ok) throw new Error()
-    retryRoom()
-  } catch {
-    connectionStore.setState({ status: 'auth', message: 'O acesso local para convidados está indisponível.' })
-  }
+  const connection = socket
+  void enterAudience().then(() => { if (connection && socket === connection) connection.connect() })
 }
 
 export function setMovement(forward: number, strafe: number, yaw: number) {

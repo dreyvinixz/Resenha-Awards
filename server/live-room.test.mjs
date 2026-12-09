@@ -139,3 +139,62 @@ test('reserves seats atomically across requests and restores or releases after i
   observer.client.io.engine.close()
   await eventually(() => watcher.read.roster.occupied === 0 && watcher.read.roster.people.length === 2, 'Reserva não expirou', 3500)
 })
+
+test('public spectators can enter and reconnect while production never grants crew access locally', async t => {
+  const { make, base } = await setup(t, { NODE_ENV: 'production', RESENHA_LIVE_LOCAL_DIRECTOR: 'true' })
+  assert.equal((await fetch(base + '/api/live/audience', {
+    method: 'POST', headers: { Origin: 'https://example.invalid' },
+  })).status, 403)
+  const admission = await fetch(base + '/api/live/audience', { method: 'POST' })
+  assert.equal(admission.status, 200)
+  const cookieHeader = admission.headers.get('set-cookie')
+  assert.match(cookieHeader, /HttpOnly; SameSite=Strict/)
+  assert.match(cookieHeader, /Secure/)
+  const cookie = cookieHeader.split(';')[0]
+  const attendee = await make(cookie, { auth: { role: 'Director' } })
+  const initial = await attendee.connect()
+  assert.equal(initial.role, 'Participant')
+  assert.match(initial.roster.people[0].name, /^Visitante /)
+  assert.equal((await attendee.request('room:show', { key: 'slide', value: 'opening' })).code, 'FORBIDDEN')
+  const tampered = await make(cookie.replace(/.$/, c => c === '0' ? '1' : '0'))
+  await assert.rejects(tampered.connect(), error => error.data?.code === 'AUTH_REQUIRED')
+  const admissionAgain = await fetch(base + '/api/live/audience', { method: 'POST', headers: { Cookie: cookie } })
+  assert.equal(admissionAgain.headers.has('set-cookie'), false)
+  const restricted = await fetch(base + '/live/controle/', { headers: { Cookie: cookie } })
+  assert.equal(restricted.status, 403)
+  assert.doesNotMatch(await restricted.text(), /Entrar como diretor local/)
+  await assert.rejects((await make(cookie, { auth: { mode: 'control', role: 'Director' } })).connect(), error => error.data?.code === 'FORBIDDEN')
+  assert.equal((await fetch(base + '/api/live/local-director', { method: 'POST', headers: { Cookie: cookie } })).status, 403)
+  attendee.client.io.engine.close()
+  const returning = await make(cookie)
+  assert.equal((await returning.connect()).self, initial.self)
+})
+
+test('local Director uses an explicit loopback login after spectators are already online', async t => {
+  const { make, base } = await setup(t, {
+    RESENHA_LIVE_LOCAL_DIRECTOR: 'true',
+    RESENHA_LIVE_LOCAL_GUESTS: 'false',
+    RESENHA_LIVE_GUEST_DIRECTOR_FIRST: 'false',
+  })
+  const ticket = await fetch(base + '/api/live/audience', { method: 'POST' })
+  const audienceCookie = ticket.headers.get('set-cookie').split(';')[0]
+  const attendee = await make(audienceCookie)
+  assert.equal((await attendee.connect()).role, 'Participant')
+  const denied = await fetch(base + '/live/controle/', { headers: { Cookie: audienceCookie } })
+  assert.equal(denied.status, 403)
+  assert.match(await denied.text(), /Entrar como diretor local/)
+  assert.equal((await fetch(base + '/api/live/local-director', {
+    method: 'POST', headers: { Origin: 'http://example.invalid' },
+  })).status, 403)
+  const login = await fetch(base + '/api/live/local-director', {
+    method: 'POST', redirect: 'manual', headers: { Origin: base, Cookie: audienceCookie },
+  })
+  assert.equal(login.status, 303)
+  assert.equal(login.headers.get('location'), '/live/controle/')
+  const localCookie = login.headers.get('set-cookie').split(';')[0]
+  const movedCookie = audienceCookie.replace('resenha_live_audience=', 'resenha_live_local_director=')
+  assert.equal((await fetch(base + '/api/live/control-access', { headers: { Cookie: movedCookie } })).status, 403)
+  const authorized = await fetch(base + '/api/live/control-access', { headers: { Cookie: audienceCookie + '; ' + localCookie } })
+  assert.equal(authorized.status, 200)
+  assert.equal((await (await make(audienceCookie + '; ' + localCookie)).connect()).role, 'Director')
+})
