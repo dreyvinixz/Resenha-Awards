@@ -78,13 +78,6 @@ class Score:
             body = self.noise(t, 1900, 10500) * np.exp(-t * 2.6) * .44
         self.insert(at, body * fade(t, .003, .082 if kind == 'cym' else .028, length), gain, pan)
 
-    def sweep(self, at, length, gain):
-        t = np.arange(round(length * RATE)) / RATE
-        progress = t / length
-        body = self.noise(t, 320, 5000) * progress ** 2
-        body += .20 * np.sin(TAU * (39 * t + 19 * t ** 2 / length)) * progress
-        self.insert(at, body * fade(t, .32, .18, length), gain)
-
     def bounce(self, filename, peak, ambience=False):
         mix = self.samples.copy()
         # A small cross-fed room gives each hit a tail without flattening the transients.
@@ -105,47 +98,6 @@ def write(filename, mix, peak):
     with wave.open(str(filename), 'wb') as out:
         out.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
         out.writeframes(np.round(mix * 32767).astype('<i2').tobytes())
-
-
-def opening():
-    score = Score(12, 223)
-    # A four-note broadcast signature with an immediate hit and an answered second phrase.
-    accents = [
-        (.03, .57, [38, 50, 57, 62, 66, 69]),
-        (.73, .26, [50, 57, 64, 69, 73]),
-        (1.12, .33, [47, 59, 66, 71, 74]),
-        (1.67, .82, [43, 55, 62, 67, 71]),
-        (3.44, .49, [47, 54, 59, 66, 71, 74]),
-        (4.04, .26, [43, 55, 62, 67, 71]),
-        (4.48, .31, [40, 52, 59, 64, 67, 71]),
-        (4.97, .88, [45, 57, 64, 69, 73]),
-        (6.58, .52, [38, 50, 57, 62, 66, 74]),
-        (7.30, .27, [43, 55, 62, 67, 71, 79]),
-        (7.73, .31, [45, 57, 64, 69, 73, 81]),
-        (8.42, 1.33, [38, 50, 57, 62, 66, 69, 74, 81]),
-        (10.36, 1.38, [38, 50, 57, 62, 69, 74]),
-    ]
-    for at, length, notes in accents:
-        score.chord(at, length, notes, 'brass', .121)
-        score.chord(at + .018, length + .15, [n + 12 for n in notes[2:5]], 'strings', .084)
-        score.tone(at, min(length, .44), notes[0] - 12, 'bass', .22)
-    for at in [.025, 1.66, 3.43, 4.96, 6.57, 8.41, 10.35]:
-        score.drum(at, 'kick', .73, hz=46)
-        score.drum(at + .019, 'tom', .34, pan=-.14, hz=70)
-    for at in [.04, 3.43, 6.57, 8.43, 10.37]:
-        score.drum(at, 'cym', .36, pan=.23)
-    for at, pan, hz in [(1.24, .38, 85), (1.43, -.32, 72), (2.62, -.43, 83), (2.84, .38, 76),
-                        (3.05, -.14, 66), (4.71, .33, 83), (4.84, -.36, 72), (5.79, -.4, 87),
-                        (6.01, .39, 79), (6.19, -.16, 60), (7.93, .33, 84), (8.16, -.32, 70)]:
-        score.drum(at, 'tom', .43, pan=pan, hz=hz)
-        score.drum(at + .012, 'snap', .20, pan=-pan)
-    for at, note, length in [(.074, 74, .44), (.73, 78, .30), (1.11, 81, .35), (1.69, 86, .78),
-                             (3.47, 83, .39), (4.08, 81, .29), (4.5, 79, .34), (5.01, 85, .69),
-                             (6.64, 74, .45), (7.33, 79, .25), (7.77, 85, .32), (8.47, 86, 1.21)]:
-        score.tone(at, length, note, 'brass', .176, .03)
-        score.tone(at, min(.29, length), note + 12, 'felt', .064, -.25)
-    score.sweep(7.70, .73, .24)
-    return score
 
 
 def nominees():
@@ -226,10 +178,19 @@ def closing():
 
 
 def generate(output):
-    for name, composer, peak in [('abertura', opening, .88), ('finalistas', nominees, .83),
+    for name, composer, peak in [('finalistas', nominees, .83),
                                  ('revelacao', reveal, .73), ('ambiente', ambience, .31),
                                  ('encerramento', closing, .81)]:
         composer().bounce(output / (name + '.wav'), peak, ambience=name == 'ambiente')
+
+
+def opening_excerpt(source, output):
+    from scipy.io.wavfile import read
+    sample_rate, data = read(source)
+    if sample_rate != RATE or data.shape != (12 * RATE, 2) or data.dtype != np.int16:
+        raise ValueError('The opening excerpt must be 12 seconds of stereo PCM16 WAV at 32 kHz.')
+    t = np.arange(len(data)) / RATE
+    write(output, data.astype(float) / 32768 * fade(t, .30, .90, 12)[:, None], .85)
 
 
 def applause(source, output):

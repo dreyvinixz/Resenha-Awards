@@ -54,6 +54,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-character .live-icon-button[aria-expanded="true"], .live-icon-button:hover { color: #ffdaba }
 .live-icon-button:focus-visible { outline: 2px solid #e8b482; outline-offset: -3px }
 .live-help { margin: 9px 0 0; color: #cbc8d9; font-size: 11px }
+.live-music-credit a { color: #eed8b4; pointer-events: auto }
 .live-help b { margin: 0 3px }
 .live-reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%,-50%); background: #f4ddc0; border-radius: 50%; pointer-events: none }
 .live-seat { position: absolute; z-index: 2; left: 50%; bottom: 109px; transform: translateX(-50%); white-space: nowrap; padding: 8px 13px; border: 1px solid #cd986b; border-radius: 4px; background: #111223ed; color: #f6d4a6; font-size: 13px; pointer-events: none }

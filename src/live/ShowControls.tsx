@@ -28,6 +28,7 @@ export function ShowControls() {
   const canDirect = online && role === 'Director'
   const cameraTransitions = useStore(showStore, state => state.cameraTransitions)
   const shot = useStore(showStore, state => state.program?.camera.shot)
+  const openingMusic = useStore(showStore, state => state.program?.media.music.asset === 'ceremonyOpening')
   const systemReduced = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion)
   const motion = show.lighting.settings.motion
   const staticTravelling = (shot === 'sweep' || shot === 'dolly') && (motion === 'reduced' || (motion === 'system' && systemReduced))
@@ -121,6 +122,11 @@ export function ShowControls() {
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
           : staticTravelling ? `${shots[shot]} em plano fixo · movimento reduzido` : 'Acompanhando a câmera oficial'}
       </p>
+      {openingMusic && <p className="live-help live-music-credit">
+        <a href="https://www.scottbuckley.com.au/library/uprising/" target="_blank" rel="noreferrer">Uprising · Scott Buckley</a>
+        {' · trecho editado · '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+      </p>}
     </footer>
   </>
 }

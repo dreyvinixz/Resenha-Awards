@@ -6,7 +6,7 @@ import random
 import struct
 import wave
 from PIL import Image, ImageOps
-from ceremony_score import applause, generate
+from ceremony_score import applause, generate, opening_excerpt
 
 ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / 'assets/live'
@@ -62,12 +62,15 @@ def strip(index, filename):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--opening-excerpt', type=Path, help='The official Uprising MP3 excerpt at 121.8 s, decoded to a 12 s stereo 32 kHz WAV')
     parser.add_argument('--applause-source', type=Path, help='Official Freesound preview decoded to a stereo 32 kHz WAV')
     args = parser.parse_args()
     AUDIO.mkdir(parents=True, exist_ok=True)
     for name, settings in PATTERNS.items():
         render_sound(name, *settings)
     generate(AUDIO)
+    if args.opening_excerpt:
+        opening_excerpt(args.opening_excerpt, AUDIO / 'abertura.wav')
     if args.applause_source:
         applause(args.applause_source, AUDIO / 'aplausos.wav')
     print({key: strip(key, name) for key, name in GIFS.items()})
