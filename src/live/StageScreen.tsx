@@ -8,6 +8,7 @@ import { showVideo } from './show/audienceMedia'
 import { showStore } from './show/showState'
 import { CeremonyArt, ceremonyCard } from './ceremony/screen'
 import { liveStore } from './state'
+import { YouTubeSurface } from './show/YouTubeSurface'
 import { cueMap } from './show/cues.mjs'
 
 export function screenCanvas() {
@@ -91,8 +92,11 @@ export function StageScreen() {
     state.fading = fading
     map.needsUpdate = true
   })
-  return <mesh>
-    <planeGeometry args={[screen.width, screen.height]} />
-    <meshBasicMaterial map={map} toneMapped={false} />
-  </mesh>
+  return <>
+    <mesh>
+      <planeGeometry args={[screen.width, screen.height]} />
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
+    <YouTubeSurface />
+  </>
 }
