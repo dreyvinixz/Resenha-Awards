@@ -136,6 +136,14 @@ footer img{width:180px}
 .voting-layout .ballot-intro h1 br, .voting-layout .form-intro-rule { display: none; }
 .voting-layout .ballot-intro > p { max-width: none; margin: 4px 0; }
 .voting-layout .ballot-intro .ballot-count { margin-top: 10px; }
+.vote-intro-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.vote-sound { display: grid; gap: 4px; }
+.vote-sound-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 7px 10px; border: 1px solid #a0a982; background: #141a13; color: #f3f5e7; font: 700 15px/1 'Barlow Condensed', sans-serif; }
+.vote-sound-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.vote-sound-toggle span { color: #c2c9b8; }
+.vote-sound-toggle[aria-pressed=true] { border-color: var(--yellow); }
+.vote-sound-toggle[aria-pressed=true] span { color: var(--yellow); }
+.vote-sound-error { color: #e4dcbe; font-size: 14px; }
 .final-ballot h2:focus { outline: none; }
 .final-ballot .form-top { margin-bottom: 12px; }
 .final-progress { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-bottom: 20px; }
