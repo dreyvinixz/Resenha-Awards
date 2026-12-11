@@ -129,10 +129,11 @@ function transport(program, command, at) {
   return { ...program, media: { ...program.media, [channel]: next } }
 }
 
-export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
+export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
   const ceremony = newCeremony()
   let pausedTracks = []
   let program = initial(clock())
+  if (isYouTubeId(startupYouTubeId)) program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId }
   let pending = null
   let tasks = null
   let autoTimer = null

@@ -141,8 +141,11 @@ test('reserves seats atomically across requests and restores or releases after i
   await eventually(() => watcher.read.roster.occupied === 0 && watcher.read.roster.people.length === 2, 'Reserva não expirou', 3500)
 })
 
-test('public spectators can enter and reconnect while production never grants crew access locally', async t => {
-  const { make, base } = await setup(t, { NODE_ENV: 'production', RESENHA_LIVE_LOCAL_DIRECTOR: 'true' })
+test('public spectators receive the startup broadcast and cannot gain crew access locally in production', async t => {
+  const startupVideo = 'JwnIia1VOjw'
+  const { make, base } = await setup(t, {
+    NODE_ENV: 'production', RESENHA_LIVE_LOCAL_DIRECTOR: 'true', RESENHA_LIVE_STARTUP_YOUTUBE_ID: startupVideo,
+  })
   assert.equal((await fetch(base + '/api/live/audience', {
     method: 'POST', headers: { Origin: 'https://example.invalid' },
   })).status, 403)
@@ -155,6 +158,8 @@ test('public spectators can enter and reconnect while production never grants cr
   const attendee = await make(cookie, { auth: { role: 'Director' } })
   const initial = await attendee.connect()
   assert.equal(initial.role, 'Participant')
+  assert.equal(initial.presentation.slide, 'youtube')
+  assert.equal(initial.presentation.youtubeId, startupVideo)
   assert.match(initial.roster.people[0].name, /^Visitante /)
   const initialAvatar = initial.roster.people[0].avatar
   assert.ok(audienceAvatars.includes(initialAvatar))
@@ -176,6 +181,7 @@ test('public spectators can enter and reconnect while production never grants cr
   const returning = await make(cookie)
   const restored = await returning.connect()
   assert.equal(restored.self, initial.self)
+  assert.equal(restored.presentation.youtubeId, startupVideo)
   assert.equal(restored.roster.people.find(person => person.id === restored.self).avatar, outfit)
 })
 
