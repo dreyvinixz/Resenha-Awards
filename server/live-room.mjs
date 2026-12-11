@@ -65,6 +65,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   })
 
   const show = createShowControl({
+    startupYouTubeId: env.RESENHA_LIVE_STARTUP_YOUTUBE_ID,
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
       io.to(channel).emit('room:show', program)

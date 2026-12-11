@@ -12,6 +12,7 @@ export const reactions = /** @type {const} */ ({
 })
 export const reactionCooldown = 2900
 export const defaultCharacter = 'visitor'
+export const audienceAvatars = /** @type {const} */ (['digo', 'thigas', 'jota'])
 export const seatedHip = 0.51
 export const presenterAvatars = /** @type {const} */ (['presenter1', 'presenter2'])
 export const isPresenterAvatar = key => presenterAvatars.some(id => id === key)

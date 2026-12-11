@@ -9,7 +9,7 @@ export const specialEffects = /** @type {const} */ ({
 })
 export const screenItems = /** @type {const} */ ({
   logo: 'Logotipo', opening: 'Abertura', category: 'Categoria', gallery: 'Galeria de slides',
-  video: 'Vídeo sincronizado', text: 'Texto de apresentação', image: 'Imagem da cerimônia',
+  youtube: 'YouTube ao vivo', video: 'Vídeo sincronizado', text: 'Texto de apresentação', image: 'Imagem da cerimônia',
   gif: 'Vinheta animada (GIF)', waiting: 'Tela de espera', presenters: 'Apresentadores',
   finalists: 'Finalistas demonstrativos', winner: 'Vencedor demonstrativo', closing: 'Encerramento',
 })

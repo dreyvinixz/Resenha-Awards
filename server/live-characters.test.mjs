@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
-import { clips, characters, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
+import { audienceAvatars, clips, characters, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { characterAccess } from './live-characters.mjs'
 import { discordCookie, eventually, startServer, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
 
@@ -29,9 +29,11 @@ test('all pilot and LOD GLBs include the compatible skin and authored clips', as
 
 test('character bindings derive from the signed identity and simulator access is per request', () => {
   const access = characterAccess({ RESENHA_LIVE_CHARACTER_BINDINGS: testPresenter + '=thigas,invalid=jota,' + testParticipant + '=missing' }, true)
-  assert.deepEqual(access({ key: 'discord:' + testPresenter }, false), { assigned: 'thigas', available: ['thigas', 'visitor'] })
-  assert.deepEqual(access({ key: 'discord:' + testParticipant }, false), { assigned: 'visitor', available: ['visitor'] })
-  assert.equal(access({ key: 'audience:123' }, true).available.length, 4)
+  assert.deepEqual(access({ key: 'discord:' + testPresenter }, false), { assigned: 'thigas', available: audienceAvatars })
+  const unbound = { key: 'discord:' + testParticipant }
+  assert.ok(audienceAvatars.includes(access(unbound, false).assigned))
+  assert.deepEqual(access(unbound, false).available, audienceAvatars)
+  assert.deepEqual(access(unbound, true).available, [...audienceAvatars, 'visitor'])
 })
 
 test('two Presenters receive exclusive microphone avatars and retain them on reconnect', async t => {

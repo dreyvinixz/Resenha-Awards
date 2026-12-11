@@ -1,0 +1,8 @@
+.youtube-player { display: grid; gap: 9px }
+.youtube-player iframe { display: block; width: 100%; min-width: 200px; min-height: 200px; aspect-ratio: 16 / 9; border: 0; background: #080910 }
+.youtube-player a { justify-self: start; color: #eabe90; text-underline-offset: 3px }
+.live-youtube-layer { position: absolute; z-index: 1; inset: 0; pointer-events: none }
+.live-youtube-surface iframe { display: block; width: 100%; height: 100%; border: 0; background: #080910 }
+.live-youtube-toggle { display: flex; flex-wrap: wrap; gap: 7px; justify-content: end; position: absolute; z-index: 6; right: 16px; top: 76px; max-width: calc(100% - 32px) }
+.live-youtube-toggle button, .live-youtube-toggle a { padding: 8px 11px; color: #f7e8d5; background: #19182c; border: 1px solid #ba8d67; border-radius: 6px; cursor: pointer }
+.live-youtube-toggle a { text-underline-offset: 3px }

@@ -77,10 +77,24 @@ export function CameraController() {
     const narrow = Math.min(1, size.width / size.height / 1.26)
     const { program, cameraTransitions } = showStore.getState()
     const current = program?.camera ?? fallbackShot
-    const label = mode === 'official' ? 'official:' + current.shot : 'personal:' + mode
+    const stageVideo = Boolean(program?.youtubeId)
+    const label = mode === 'official' ? 'official:' + (stageVideo ? 'screen' : current.shot) : 'personal:' + mode
     if (w.announced !== label) {
       w.announced = label
       gl.domElement.dataset.shot = label
+    }
+    if (mode === 'official' && stageVideo) {
+      const fov = 54
+      const aspect = size.width / size.height
+      const framedHeight = Math.max(size.height * .52, Math.min(size.height * .88, 210))
+      const framedWidth = Math.max(size.width * .86, Math.min(size.width - 4, 210 * screen.width / screen.height))
+      const distance = Math.max(screen.height * size.height / framedHeight, screen.width * size.width / (framedWidth * aspect))
+        / (2 * Math.tan(MathUtils.degToRad(fov / 2)))
+      camera.position.set(screen.position[0], screen.position[1], screen.position[2] + distance)
+      camera.lookAt(...screen.position)
+      if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() }
+      w.previousMode = 'official'
+      return
     }
     if (mode === 'official') {
       const now = program?.ceremony?.pausedAt ?? roomTime()

@@ -8,6 +8,7 @@ import { showVideo } from './show/audienceMedia'
 import { showStore } from './show/showState'
 import { CeremonyArt, ceremonyCard } from './ceremony/screen'
 import { liveStore } from './state'
+import { YouTubeSurface } from './show/YouTubeSurface'
 import { cueMap } from './show/cues.mjs'
 
 export function screenCanvas() {
@@ -47,11 +48,11 @@ export function StageScreen() {
     const { program, pending, preload } = showStore.getState()
     const hinted = pending?.slide ?? cueMap.get(preload ?? '')?.screen
     if (hinted) sources.current.ensure(hinted)
-    const slide = program?.slide ?? 'logo'
+    const slide = program?.youtubeId ? 'youtube' : program?.slide ?? 'logo'
     const at = program?.screenAt ?? -1
     const state = last.current
     const clock = roomTime()
-    const ceremony = program?.ceremony
+    const ceremony = program?.youtubeId ? null : program?.ceremony
     const age = Math.max(0, (ceremony?.pausedAt ?? clock) - at)
     const card = ceremony ? ceremonyCard(ceremony, age) : null
     art.current?.preload(pending?.ceremony ?? ceremony)
@@ -91,8 +92,11 @@ export function StageScreen() {
     state.fading = fading
     map.needsUpdate = true
   })
-  return <mesh>
-    <planeGeometry args={[screen.width, screen.height]} />
-    <meshBasicMaterial map={map} toneMapped={false} />
-  </mesh>
+  return <>
+    <mesh>
+      <planeGeometry args={[screen.width, screen.height]} />
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
+    <YouTubeSurface />
+  </>
 }

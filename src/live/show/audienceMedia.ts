@@ -65,7 +65,7 @@ function sync(clock: number, gesture = false) {
       active.set(channel, node)
       gains[channel] = 0
     }
-    const level = unlocked && !muted && !track.mute ? track.volume * volume : 0
+    const level = unlocked && !muted && !program?.youtubeId && !track.mute ? track.volume * volume : 0
     gains[channel] += (level - gains[channel]) * (gesture || !track.fadeMs ? 1 : 1 - Math.exp(-elapsed * 3 / track.fadeMs))
     const analysis = channel === 'music' && unlocked && lightingAudio.bind(node)
     node.muted = !unlocked || (muted && !analysis)

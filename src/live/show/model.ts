@@ -18,6 +18,7 @@ export interface ShowEvent { id: string; kind: Effect; at: number; until: number
 export interface Program {
   version: number; eventId: string; issuedAt: number; startsAt: number; transition: Transition
   scene: { id: string; name: string; startedAt: number; duration: number | null }
+  youtubeId?: string | null
   slide: Slide; screenAt: number; screenTransition: Transition; screenCopy?: { title: string; subtitle: string }
   cue: LightingCue; previous: LightingCue | null; lightTransition: Transition
   intensity: number; speed: number; motionAt: number; motionSeconds: number
@@ -34,6 +35,7 @@ export interface DeskState {
   ceremony: CeremonyPreview | null
 }
 export type DeskAction =
+  | { action: 'youtube'; youtubeId: string | null }
   | ({ action: 'ceremony' } & CeremonyCommand)
   | { action: 'take'; cueId: string; draft?: Draft }
   | { action: 'next' | 'stop' }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import { audienceAvatars } from '../src/live/characters/catalog.mjs'
 import { discordCookie, eventually, guest, startServer, testDirector, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
 
 async function setup(t, options) {
@@ -140,8 +141,11 @@ test('reserves seats atomically across requests and restores or releases after i
   await eventually(() => watcher.read.roster.occupied === 0 && watcher.read.roster.people.length === 2, 'Reserva não expirou', 3500)
 })
 
-test('public spectators can enter and reconnect while production never grants crew access locally', async t => {
-  const { make, base } = await setup(t, { NODE_ENV: 'production', RESENHA_LIVE_LOCAL_DIRECTOR: 'true' })
+test('public spectators receive the startup broadcast and cannot gain crew access locally in production', async t => {
+  const startupVideo = 'JwnIia1VOjw'
+  const { make, base } = await setup(t, {
+    NODE_ENV: 'production', RESENHA_LIVE_LOCAL_DIRECTOR: 'true', RESENHA_LIVE_STARTUP_YOUTUBE_ID: startupVideo,
+  })
   assert.equal((await fetch(base + '/api/live/audience', {
     method: 'POST', headers: { Origin: 'https://example.invalid' },
   })).status, 403)
@@ -154,7 +158,15 @@ test('public spectators can enter and reconnect while production never grants cr
   const attendee = await make(cookie, { auth: { role: 'Director' } })
   const initial = await attendee.connect()
   assert.equal(initial.role, 'Participant')
+  assert.equal(initial.presentation.slide, 'youtube')
+  assert.equal(initial.presentation.youtubeId, startupVideo)
   assert.match(initial.roster.people[0].name, /^Visitante /)
+  const initialAvatar = initial.roster.people[0].avatar
+  assert.ok(audienceAvatars.includes(initialAvatar))
+  assert.deepEqual(initial.available, audienceAvatars)
+  const outfit = audienceAvatars.find(id => id !== initialAvatar)
+  assert.equal((await attendee.request('room:character', 'presenter1')).code, 'BAD_CHARACTER')
+  assert.equal((await attendee.request('room:character', outfit)).ok, true)
   assert.equal((await attendee.request('room:show', { key: 'slide', value: 'opening' })).code, 'FORBIDDEN')
   const tampered = await make(cookie.replace(/.$/, c => c === '0' ? '1' : '0'))
   await assert.rejects(tampered.connect(), error => error.data?.code === 'AUTH_REQUIRED')
@@ -167,7 +179,10 @@ test('public spectators can enter and reconnect while production never grants cr
   assert.equal((await fetch(base + '/api/live/local-director', { method: 'POST', headers: { Cookie: cookie } })).status, 403)
   attendee.client.io.engine.close()
   const returning = await make(cookie)
-  assert.equal((await returning.connect()).self, initial.self)
+  const restored = await returning.connect()
+  assert.equal(restored.self, initial.self)
+  assert.equal(restored.presentation.youtubeId, startupVideo)
+  assert.equal(restored.roster.people.find(person => person.id === restored.self).avatar, outfit)
 })
 
 test('local Director uses an explicit loopback login after spectators are already online', async t => {

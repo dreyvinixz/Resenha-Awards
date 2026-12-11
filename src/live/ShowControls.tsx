@@ -9,7 +9,7 @@ import { shots } from './show/catalog.mjs'
 import { toggleShowAudio } from './show/audienceMedia'
 import type { LightingSettings } from './lighting/LightingState'
 
-const media = Object.keys(slides) as Slide[]
+const media = (Object.keys(slides) as Slide[]).filter(key => key !== 'youtube')
 const qualityPresets = Object.keys(qualities) as Array<keyof typeof qualities>
 const format = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
@@ -77,6 +77,7 @@ export function ShowControls() {
       <LightingControls state={show.lighting} canDirect={canDirect} />
       <label>Conteúdo do telão
         <select value={show.slide} disabled={!canDirect} onChange={event => sendShared({ key: 'slide', value: event.target.value as Slide })}>
+          {show.slide === 'youtube' && <option value="youtube" disabled>YouTube ao vivo</option>}
           {media.map(key => <option key={key} value={key}>{slides[key]}</option>)}
         </select>
       </label>

@@ -1,4 +1,5 @@
-import { clips, characters, defaultCharacter, reactionCooldown, reactions, isCharacter, isPresenterAvatar, presenterAvatars } from '../src/live/characters/catalog.mjs'
+import { createHash } from 'node:crypto'
+import { audienceAvatars, clips, defaultCharacter, reactionCooldown, reactions, isCharacter, isPresenterAvatar, presenterAvatars } from '../src/live/characters/catalog.mjs'
 import { awardMarks, nearAwardMark } from '../src/live/ceremony/catalog.mjs'
 import { marks as presenterMarks, nearMark } from '../src/live/show/catalog.mjs'
 const awardMarksList = [awardMarks.host, awardMarks.winner]
@@ -13,11 +14,14 @@ export function characterAccess(env, allowDemo) {
   return (who, requestIsLocal, taken = () => false) => {
     const presenter = who.role === 'Presenter'
     const bound = bindings.get(who.key)
-    const fallback = presenter ? presenterAvatars.find(id => !taken(id)) ?? defaultCharacter : defaultCharacter
+    const index = createHash('sha256').update(who.key).digest()[0] % audienceAvatars.length
+    const audienceOutfit = audienceAvatars[index]
+    const fallback = (presenter ? presenterAvatars.find(id => !taken(id)) : undefined) ?? audienceOutfit
     const assigned = bound && (!isPresenterAvatar(bound) || (presenter && !taken(bound))) ? bound : fallback
-    const outfits = presenter ? presenterAvatars : []
-    const available = allowDemo && requestIsLocal ? Object.keys(characters).filter(id => presenter || !isPresenterAvatar(id))
-      : [...new Set([assigned, ...outfits, defaultCharacter])]
+    const available = [...new Set([
+      ...audienceAvatars, ...(presenter ? presenterAvatars : []), assigned,
+      ...(allowDemo && requestIsLocal ? [defaultCharacter] : []),
+    ])]
     return { assigned, available }
   }
 }

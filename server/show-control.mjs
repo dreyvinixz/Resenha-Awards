@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isYouTubeId } from '../src/live/show/youtube.mjs'
 import { newCeremony } from './ceremony.mjs'
 import { ceremonyCueIds, phaseLabels } from '../src/live/ceremony/catalog.mjs'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
@@ -51,7 +52,7 @@ const validText = (value, max) => typeof value === 'string' && value.length <= m
 
 function validDraft(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false
-  const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy']
+  const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy', 'youtubeId']
   if (Object.keys(draft).some(key => !keys.includes(key))) return false
   return allowed(screenItems, draft.screen) && lightingKeys.includes(draft.light)
     && range('intensity', draft.intensity) && range('speed', draft.speed) && allowed(shots, draft.camera)
@@ -61,19 +62,20 @@ function validDraft(draft) {
     && ['cut', 'dissolve'].includes(draft.transition) && inRange(draft.transitionMs, 0, 2500)
     && draft.tracks && !Array.isArray(draft.tracks) && typeof draft.tracks === 'object'
     && Object.entries(draft.tracks).every(([channel, id]) => channels.includes(channel) && allowed(assets, id) && assets[id].channel === channel)
+    && (draft.screen === 'youtube' ? isYouTubeId(draft.youtubeId) : draft.youtubeId === undefined)
     && (draft.screen !== 'video' || allowed(assets, draft.tracks.video))
 }
 
 function cueProgram(program, cue, at) {
   const transition = fade(cue.transition, cue.transitionMs)
   const media = Object.fromEntries(channels.map(channel => [channel, {
-    ...track(channel, cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
+    ...track(channel, cue.screen === 'youtube' ? null : cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
   }]))
   if (cue.effect === 'applause' || cue.effect === 'confetti') media.sfx = track('sfx', 'applause', at, media.sfx)
   return {
     ...program, ...light(program, cue.light, at, transition),
     scene: { id: cue.id, name: cue.name, startedAt: at, duration: cue.duration ?? null },
-    slide: cue.screen, screenAt: at, screenTransition: transition, screenCopy: cue.copy,
+    slide: cue.screen, youtubeId: cue.screen === 'youtube' ? cue.youtubeId : null, screenAt: at, screenTransition: transition, screenCopy: cue.copy,
     intensity: cue.intensity, speed: cue.speed, motionAt: at, motionSeconds: phaseAt(program, at),
     camera: changeCamera(program, cue.camera, at, transition), media,
     effects: cue.effect ? effect({ effects: [] }, cue.effect, effectDurations[cue.effect], at) : [],
@@ -127,10 +129,11 @@ function transport(program, command, at) {
   return { ...program, media: { ...program.media, [channel]: next } }
 }
 
-export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
+export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
   const ceremony = newCeremony()
   let pausedTracks = []
   let program = initial(clock())
+  if (isYouTubeId(startupYouTubeId)) program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId }
   let pending = null
   let tasks = null
   let autoTimer = null
@@ -211,7 +214,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     return null
   }
 
-  const methods = new Set(['ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
+  const methods = new Set(['youtube', 'ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
   function command(actor, request) {
     const action = methods.has(request?.action) ? request.action : null
     if (actor?.role !== 'Director') return reject(actor, action ?? 'comando', 'FORBIDDEN')
@@ -262,7 +265,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
         const state = program.media[channel]
         return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false, fadeMs: 220 }]
       }))
-      schedule({ ...program, media, effects: [] }, actor, action, now, now, fade('cut', 0))
+      schedule({ ...program, ...(program.slide === 'youtube' ? { slide: 'logo', screenAt: now } : {}), youtubeId: null, media, effects: [] }, actor, action, now, now, fade('cut', 0))
       return null
     }
     if (pending) return reject(actor, action, 'BUSY')
@@ -283,10 +286,14 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     const at = now + lead
     const transition = fade('dissolve', 650)
     let next
-    if (action === 'media') {
+    if (action === 'youtube') {
+      if (request.youtubeId !== null && !isYouTubeId(request.youtubeId)) return reject(actor, action, 'BAD_SHOW')
+      next = { ...program, youtubeId: request.youtubeId }
+      if (request.youtubeId === null && program.slide === 'youtube') next = { ...next, slide: 'logo', screenAt: at }
+    } else if (action === 'media') {
       next = transport(program, request, at)
       if (next && request.channel === 'video' && request.op === 'load') {
-        next = { ...next, slide: 'video', screenAt: at, screenTransition: transition }
+        next = { ...next, slide: 'video', youtubeId: null, screenAt: at, screenTransition: transition }
       }
     } else if (action === 'camera' && allowed(shots, request.shot) && inRange(request.transitionMs, 0, 2500)) {
       next = { ...program, camera: changeCamera(program, request.shot, at,
@@ -314,6 +321,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     if (outcome.scene || outcome.pause) auto = false
     let next = outcome.scene ? ceremonyProgram(program, outcome.state, at) : { ...program }
     if (outcome.pause) {
+      next.youtubeId = null
       pausedTracks = channels.filter(channel => program.media[channel].playing)
       next.media = Object.fromEntries(channels.map(channel => {
         const state = program.media[channel]
@@ -355,8 +363,8 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     let next
     if (key === 'preset' && lightingKeys.includes(value)) {
       next = { ...program, ...light(program, value, now, fade('dissolve', 1850)) }
-    } else if (key === 'slide' && allowed(screenItems, value)) {
-      next = { ...program, slide: value, screenAt: now, screenTransition: transition, screenCopy: undefined }
+    } else if (key === 'slide' && value !== 'youtube' && allowed(screenItems, value)) {
+      next = { ...program, slide: value, youtubeId: null, screenAt: now, screenTransition: transition, screenCopy: undefined }
       if (value === 'video') next.media = { ...program.media, video: { ...track('video', 'silent', now, program.media.video), loop: true } }
       else if (program.slide === 'video') next.media = { ...program.media, video: track('video', null, now, program.media.video) }
     } else if (key === 'intensity' && range(key, value)) next = { ...program, intensity: value }
