@@ -1,0 +1,96 @@
+* { box-sizing: border-box }
+:root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #080912; color: #eee9f4 }
+body { margin: 0; overflow: hidden }
+button, select, input { font: inherit }
+button, a, select, input { -webkit-tap-highlight-color: transparent }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #f3bd7f; outline-offset: 3px }
+.live-room { position: relative; height: 100vh; height: 100dvh; overflow: hidden; isolation: isolate; }
+.live-canvas { position: absolute !important; inset: 0; touch-action: none; cursor: grab }
+.live-canvas:active { cursor: grabbing }
+.live-canvas canvas:focus-visible { outline: none }
+.live-header { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: clamp(14px, 2.5vw, 36px); pointer-events: none; background: linear-gradient(#050610bd, transparent) }
+.live-header > * { pointer-events: auto }
+.live-brand { display: inline-flex; align-items: center; gap: 12px; color: #fcf1e1; text-decoration: none; font-size: 14px; font-weight: 560; letter-spacing: .18em; white-space: nowrap }
+.live-brand strong { color: #e9b67e; font-weight: 650 }
+.live-brand small { display: block; margin-top: 4px; color: #c8c5d8; font-size: 9px; font-weight: 560; letter-spacing: .21em }
+.live-brand-icon { width: 27px; height: 28px; display: flex; gap: 3px; align-items: center; transform: skew(-19deg) }
+.live-brand-icon i { display: block; width: 4px; height: 11px; background: #d7a36c }
+.live-brand-icon i:nth-child(2) { height: 21px; background: #f3c58f }
+.live-brand-icon i:nth-child(3) { height: 15px; background: #b98261 }
+.live-toggle, .live-scene-message button { cursor: pointer; color: #f6edfa; border: 1px solid #aeb3df52; padding: 8px 12px; background: #111223dd; border-radius: 5px; font-size: 12px }
+.live-toggle span { color: #e8b37e; margin-right: 5px }
+.live-toggle:hover, .live-hud button:hover { border-color: #cca679 }
+.live-controls { position: absolute; right: clamp(14px, 2.5vw, 36px); top: clamp(58px, 8vw, 78px); width: min(260px, calc(100vw - 28px)); max-height: calc(100% - 150px); overflow: auto; padding: 16px; border: 1px solid #535671; border-radius: 7px; background: #101121f3; box-shadow: 0 15px 48px #0007; }
+.live-controls h1 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #f6dfc4 }
+.live-controls label { display: grid; gap: 4px; color: #ccc8de; margin: 0 0 10px; font-size: 12px }
+.live-controls select { width: 100%; padding: 6px 7px; border: 1px solid #555570; border-radius: 4px; color: #f3eef8; background: #1a1b30 }
+.live-controls .live-check { display: flex; align-items: center; gap: 6px }
+.live-check input { accent-color: #e7ac74 }
+.live-media-state { margin: -5px 0 10px; font-size: 11px; color: #e5bc91 }
+.live-stats { padding-top: 7px; margin-top: 8px; border-top: 1px solid #52536a; color: #cac7da; font: 11px ui-monospace, monospace; font-variant-numeric: tabular-nums }
+.live-stats p { display: flex; justify-content: space-between; margin: 6px 0; gap: 4px }
+.live-stats strong { color: #f1c696 }
+.live-stats output { display: block; margin-top: 8px }
+.live-character { position: absolute; bottom: max(92px, env(safe-area-inset-bottom)); right: 16px; display: grid; justify-items: end; gap: 8px; z-index: 3 }
+.live-character button, .live-character select { background: #17192a; border: 1px solid #786b86; border-radius: 5px; color: #f3e9fa; padding: 5px 9px; font: inherit; cursor: pointer }
+.live-character button[aria-pressed="true"] { border-color: #e8b482; color: #ffdaba }
+.live-character section { grid-row: 1; display: grid; gap: 9px; padding: 10px; background: #111223f2; border: 1px solid #786b86; border-radius: 8px; font-size: 12px; max-width: calc(100vw - 32px) }
+.live-character-reactions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.live-character-identity { display: grid; justify-items: start; gap: 4px }
+.live-ceremony { position: absolute; left: 16px; bottom: max(100px, env(safe-area-inset-bottom)); max-width: min(320px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 8px 12px; border: 1px solid #ac8a667d; border-radius: 6px; background: #101324e8; color: #f7e8d5; font-size: 12px }
+.live-ceremony strong { color: #e7b880; font-size: 11px; letter-spacing: .08em; text-transform: uppercase }
+.live-ceremony p { margin: 4px 0 }
+.live-ceremony div { display: flex; gap: 6px }
+.live-ceremony button { padding: 5px 8px; border: 1px solid #b3a094; border-radius: 4px; background: #25263b; color: #fff4db; cursor: pointer }
+.live-benchmark { position: absolute; left: 17px; top: 70px; padding: 6px 8px; border-radius: 5px; background: #101124e0; color: #e6d9ed; font-size: 12px }
+.live-hud { position: absolute; left: 0; bottom: 0; right: 0; padding: 42px 12px 16px; background: linear-gradient(transparent, #050610d6 82%); text-align: center; pointer-events: none }
+.live-hud nav { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 5px; pointer-events: auto; vertical-align: middle }
+.live-hud button { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; padding: 6px 10px; border: 1px solid #888bad64; border-radius: 4px; background: #0f1121db; color: #ddd9ea; font-size: 12px }
+.live-hud .live-audio-unlock { margin-left: 4px; pointer-events: auto; vertical-align: middle }
+.live-hud button[aria-pressed="true"] { background: #322537; border-color: #ca956a; color: #ffe1b9 }
+.live-hud kbd, .live-seat kbd { padding: 1px 4px; border: 1px solid #a5a0ba65; border-radius: 3px; background: #b1a8c216; font: 10px ui-monospace, monospace; }
+.live-character .live-icon-button, .live-hud .live-icon-button { display: inline-grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 1px solid transparent; background: transparent; color: #f2e5f4 }
+.live-icon-button svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 3px #080813) }
+.live-character .live-icon-button[aria-expanded="true"], .live-icon-button:hover { color: #ffdaba }
+.live-icon-button:focus-visible { outline: 2px solid #e8b482; outline-offset: -3px }
+.live-help { margin: 9px 0 0; color: #cbc8d9; font-size: 11px }
+.live-music-credit a { color: #eed8b4; pointer-events: auto }
+.live-help b { margin: 0 3px }
+.live-reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%,-50%); background: #f4ddc0; border-radius: 50%; pointer-events: none }
+.live-seat { position: absolute; z-index: 2; left: 50%; bottom: 109px; transform: translateX(-50%); white-space: nowrap; padding: 8px 13px; border: 1px solid #cd986b; border-radius: 4px; background: #111223ed; color: #f6d4a6; font-size: 13px; pointer-events: none }
+.live-scene-message { position: absolute; inset: 13% 8%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; z-index: 2; color: #ead7c2; pointer-events: none }
+.live-scene-message p { max-width: 32rem; margin: 0 0 6px; color: #c9c5d9 }
+.live-scene-message a, .live-scene-message button { pointer-events: auto; color: #eec398; font-size: 13px }
+@media (max-width: 540px) {
+  .live-hud button { gap: 4px; padding: 5px 6px; font-size: 11px }
+  .live-hud { padding-bottom: 12px }
+  .live-help { max-width: 330px; margin-inline: auto; line-height: 1.65 }
+}
+.live-lighting-advanced { margin: 0 0 10px; border: 1px solid #555570; border-radius: 4px; padding: 7px 8px; color: #d6cde1; font-size: 12px }
+.live-lighting-advanced summary { cursor: pointer; color: #edd7bd }
+.live-lighting-advanced[open] summary { margin-bottom: 10px }
+.live-lighting-advanced label > span { display: flex; justify-content: space-between; gap: 4px }
+.live-lighting-advanced output { color: #e7b583; font-variant-numeric: tabular-nums }
+.live-lighting-advanced input[type="range"] { width: 100%; margin: 0; accent-color: #e7ac74 }
+.live-lighting-note { margin: -3px 0 8px; color: #d7b990; font-size: 11px }
+.live-track { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px }
+.live-track button { padding: 5px 8px; border: 1px solid #666383; border-radius: 4px; background: #24243c; color: #f5dcc1; cursor: pointer }
+.live-track button:disabled { opacity: .65; cursor: default }
+.live-bands { display: grid; gap: 4px; margin: 9px 0 2px }
+.live-bands > div { display: grid; grid-template-columns: 42px 1fr; gap: 6px; align-items: center; font-size: 10px }
+.live-bands meter { width: 100%; height: 7px; accent-color: #dfab7e }
+.live-bands meter::-webkit-meter-bar { border: none; background: #34334f; border-radius: 4px }
+.live-bands meter::-webkit-meter-optimum-value { background: #dfab7e; border-radius: 4px }
+.live-connection { position: absolute; top: clamp(57px,7vw,84px); left: clamp(14px,2.5vw,36px); z-index: 1; color: #d7d8e9; max-width: min(345px, calc(100% - 28px)); font-size: 11px }
+.live-connection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 5px 7px; width: fit-content; background: #111323e8; border: 1px solid #414260; border-radius: 4px; font-variant-numeric: tabular-nums }
+.live-connection-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #ac96ad }
+.live-connection-dot[data-status="online"] { background: #7ccbba }
+.live-connection-dot[data-status="reconnecting"], .live-connection-dot[data-status="connecting"] { background: #eeb480 }
+.live-connection button, .live-connection-actions a { color: #f2cfad; background: #202134; border: 1px solid #51516e; border-radius: 4px; cursor: pointer; padding: 3px 6px; text-decoration: none }
+.live-connection-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px }
+.live-connection-note { margin: 6px 0 0; width: fit-content; max-width: 100%; padding: 5px 7px; border-radius: 4px; background: #111323ea }
+.live-roster { margin: 6px 0 0; max-height: 220px; overflow: auto; list-style: none; background: #131627f2; border: 1px solid #51516e; border-radius: 4px; padding: 4px 7px }
+.live-roster li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 0 }
+.live-roster strong { font-weight: 500 }
+.live-roster small { color: #e6bf9a }
+.live-controls select:disabled, .live-controls input:disabled { opacity: .63 }

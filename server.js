@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { attachLiveRoom } from './server/live-room.mjs';
+import { controlDenied } from './server/control-access.mjs';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, statSync, createReadStream } from 'node:fs';
 import { createBallotStore } from './storage.js';
@@ -29,7 +31,7 @@ const votingHash = value => digest(value).toString('hex');
 function votingCodeCookie(req) {
   try { return cookie(req)[votingCookieName]; } catch { return undefined; }
 }
-const discordDestination = value => value === '/votacao/' ? value : '/indicacoes/';
+const discordDestination = value => value === '/votacao/' || value === '/live/' || value === '/live/controle/' ? value : '/indicacoes/';
 const allowEdits = process.env.RESENHA_ALLOW_EDITS === 'true';
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4175);
@@ -44,9 +46,26 @@ const failedAttempts = new Map();
 const attemptWindowMs = 15 * 60 * 1000;
 function attemptAllowed(ip) { const entry = failedAttempts.get(ip); if (!entry) return true; if (Date.now() - entry.started > attemptWindowMs) { failedAttempts.delete(ip); return true; } return entry.count < 10; }
 function recordFailure(ip) { const entry = failedAttempts.get(ip); if (!entry || Date.now() - entry.started > attemptWindowMs) failedAttempts.set(ip, { started: Date.now(), count: 1 }); else entry.count++; }
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.svg':'image/svg+xml','.webm':'video/webm','.mp4':'video/mp4','.mp3':'audio/mpeg','.woff2':'font/woff2'};
-createServer(async (req,res) => {
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.svg':'image/svg+xml','.wav':'audio/wav','.webm':'video/webm','.mp4':'video/mp4','.mp3':'audio/mpeg','.woff2':'font/woff2'};
+const http = createServer(async (req,res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname==='/api/live/control-access' && req.method==='GET') {
+    const allowed=live.canDirect(req);
+    return json(res,allowed?200:403,{allowed,localDirector:live.canLocalDirect(req)});
+  }
+  if (url.pathname==='/api/live/audience' && req.method==='POST') {
+    const ok=live.audienceTicket(req,res);
+    return json(res,ok?200:403,{ok});
+  }
+  if (url.pathname==='/api/live/local-director' && req.method==='POST') {
+    if (!live.localDirectorTicket(req,res)) return controlDenied(req,res);
+    res.writeHead(303,{Location:'/live/controle/','Cache-Control':'no-store'});
+    return res.end();
+  }
+  if (url.pathname==='/api/live/guest' && req.method==='POST') {
+    const {status,body}=live.guestTicket(req,res);
+    return json(res,status,body);
+  }
   if (url.pathname==='/api/auth/discord') {
     if (!discord.clientId||!discord.clientSecret||!discord.guildId||!discord.redirectUri) return json(res,503,{error:'Login Discord não configurado.'});
     const state=randomUUID(), destination=discordDestination(url.searchParams.get('returnTo'));
@@ -186,6 +205,12 @@ createServer(async (req,res) => {
   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405);return res.end();}
   let pathname; try { pathname=decodeURIComponent(url.pathname); } catch {res.writeHead(400);return res.end();}
   let file=path.resolve(dist,'.'+pathname);
+  const controlDir=path.join(dist,'live','controle').toLowerCase();
+  const canonical=file.toLowerCase();
+  if (canonical===controlDir || canonical.startsWith(controlDir+path.sep)) {
+    if (!live.canDirect(req)) return controlDenied(req,res,403,live.canLocalDirect(req));
+    res.setHeader('Cache-Control','no-store');
+  }
   if (!file.startsWith(dist+path.sep) && file!==dist) {res.writeHead(403);return res.end();}
   if (existsSync(file) && statSync(file).isDirectory()) file=path.join(file,'index.html');
   if (!existsSync(file) || !statSync(file).isFile()) {res.writeHead(404);return res.end('Não encontrado');}
@@ -194,4 +219,6 @@ createServer(async (req,res) => {
   let start=0,end=size-1,status=200;
   if (range) { if (!range[1] && range[2]) start=Math.max(0,size-Number(range[2])); else start=Number(range[1]||0); if (range[1] && range[2]) end=Math.min(Number(range[2]),size-1); if (start>end||start>=size) {res.writeHead(416,{'Content-Range':`bytes */${size}`});return res.end();} status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`; }
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();createReadStream(file,{start,end}).pipe(res);
-}).listen(port,host,()=>console.log(`Resenha Awards: http://${host}:${port}`));
+});
+const live = attachLiveRoom(http,{session,host});
+http.listen(port,host,()=>console.log(`Resenha Awards: http://${host}:${http.address().port}`));

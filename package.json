@@ -12,25 +12,35 @@
     "dev:api": "node server.js",
     "start": "node server.js",
     "setup:local": "node scripts/setup-local.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:live": "node --experimental-strip-types --test src/live/state.test.mjs src/live/lighting/lighting.test.mjs src/live/multiplayer/interpolation.test.mjs server/live-room.test.mjs server/show-control.test.mjs server/live-characters.test.mjs server/ceremony.test.mjs",
+    "load:live": "node scripts/live/load.mjs",
+    "load:show": "node scripts/live/show-load.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
     "gsap": "^3.15.1",
     "lucide-static": "^1.78.0",
     "motion": "^14.14.0",
     "pg": "^8.23.1",
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4",
+    "three": "0.187.0",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
