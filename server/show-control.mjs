@@ -213,7 +213,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     return null
   }
 
-  const methods = new Set(['ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
+  const methods = new Set(['youtube', 'ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
   function command(actor, request) {
     const action = methods.has(request?.action) ? request.action : null
     if (actor?.role !== 'Director') return reject(actor, action ?? 'comando', 'FORBIDDEN')
@@ -264,7 +264,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
         const state = program.media[channel]
         return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false, fadeMs: 220 }]
       }))
-      schedule({ ...program, ...(program.slide === 'youtube' ? { slide: 'logo', youtubeId: null, screenAt: now } : {}), media, effects: [] }, actor, action, now, now, fade('cut', 0))
+      schedule({ ...program, ...(program.slide === 'youtube' ? { slide: 'logo', screenAt: now } : {}), youtubeId: null, media, effects: [] }, actor, action, now, now, fade('cut', 0))
       return null
     }
     if (pending) return reject(actor, action, 'BUSY')
@@ -285,7 +285,11 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     const at = now + lead
     const transition = fade('dissolve', 650)
     let next
-    if (action === 'media') {
+    if (action === 'youtube') {
+      if (request.youtubeId !== null && !isYouTubeId(request.youtubeId)) return reject(actor, action, 'BAD_SHOW')
+      next = { ...program, youtubeId: request.youtubeId }
+      if (request.youtubeId === null && program.slide === 'youtube') next = { ...next, slide: 'logo', screenAt: at }
+    } else if (action === 'media') {
       next = transport(program, request, at)
       if (next && request.channel === 'video' && request.op === 'load') {
         next = { ...next, slide: 'video', youtubeId: null, screenAt: at, screenTransition: transition }
@@ -316,6 +320,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, clock = Date
     if (outcome.scene || outcome.pause) auto = false
     let next = outcome.scene ? ceremonyProgram(program, outcome.state, at) : { ...program }
     if (outcome.pause) {
+      next.youtubeId = null
       pausedTracks = channels.filter(channel => program.media[channel].playing)
       next.media = Object.fromEntries(channels.map(channel => {
         const state = program.media[channel]

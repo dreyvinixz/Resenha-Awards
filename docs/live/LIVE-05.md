@@ -16,7 +16,7 @@ Os sete WAVs exatos usados pelo ensaio estão em [assets/live/ceremony/audio](..
 
 ## Transmissão externa no telão
 
-Fora do ensaio, selecione **YouTube ao vivo** no campo **Telão** da central. Cole um link do YouTube ou escolha uma das transmissões oficiais do The Game Awards 2026. O Preview é privado. **TAKE** coloca a fonte no ar, atualiza o telão do palco e libera **Assistir no telão** para a plateia. Nesse modo, cada espectador usa o player oficial e pode sair para voltar ao auditório. **Abrir no YouTube** fica disponível abaixo do player. Use outra cena ou **Pausar mídias e efeitos** para tirar a fonte do ar.
+Use o cartão **YouTube ao vivo** logo abaixo de Preview e Program, inclusive com o ensaio ativo. Escolha uma das transmissões oficiais do The Game Awards 2026 ou cole um link e use **Preparar no Preview**. O Preview é privado. **TAKE** coloca a fonte no ar, atualiza o telão do palco e libera **Assistir no telão** para a plateia. Nesse modo, cada espectador usa o player oficial e pode sair para voltar ao auditório. **Abrir no YouTube** fica disponível abaixo do player. Use **Retirar do ar** para voltar à mídia da fase em andamento. Um TAKE de outra cena também encerra a transmissão externa.
 
 O servidor sincroniza a escolha da fonte. O YouTube controla a reprodução, os anúncios e a latência de cada espectador. O player HTML é exibido no modo de exibição do telão, com os controles nativos visíveis. [Documentação do YouTube IFrame Player](https://developers.google.com/youtube/iframe_api_reference).
 

@@ -180,6 +180,9 @@ function Desk() {
   const [officialShot, setOfficialShot] = useState<Shot>('stage')
   const [cameraTransition, setCameraTransition] = useState(900)
   const [prepared, setPrepared] = useState<string | null>(null)
+  const [liveLink, setLiveLink] = useState('')
+  const [livePreview, setLivePreview] = useState(false)
+  const liveId = parseYouTubeId(liveLink)
   const cue = cueMap.get(selection) ?? showCues[1]
   const online = status === 'Conectado'
   const pending = desk?.pending
@@ -274,7 +277,9 @@ function Desk() {
   }
 
   const take = async () => {
-    if (rehearsal) {
+    if (livePreview && liveId) {
+      if (await send({ action: 'youtube', youtubeId: liveId })) setLivePreview(false)
+    } else if (rehearsal) {
       if (await send({ action: 'ceremony', op: 'advance' })) setPrepared(null)
     } else if (await send({ action: 'take', cueId: cue.id, draft })) advance(cue.id)
   }
@@ -318,8 +323,8 @@ function Desk() {
           </li>)}
         </ol>}
         <div className="desk-take">
-          <button type="button" title="Preparar a próxima cena no Preview" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => rehearsal ? setPrepared(upcoming ?? null) : advance(selection)}>NEXT</button>
-          <button type="button" className="desk-hot" disabled={busy || Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId)} onClick={() => void take()}>TAKE</button>
+          <button type="button" title="Preparar a próxima cena no Preview" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(upcoming ?? null); else advance(selection) }}>NEXT</button>
+          <button type="button" className="desk-hot" disabled={busy || (livePreview ? !liveId : Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>TAKE</button>
           <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
         </div>
         <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : prepared && prepared === upcoming ? 'Próxima fase preparada' : '')}</p>
@@ -335,8 +340,9 @@ function Desk() {
       <section className="desk-main">
         <div className="desk-monitors">
           <section className="desk-monitor desk-preview">
-            <header><b>PREVIEW</b><h2>{rehearsal ? (upcoming ? phaseLabels[upcoming] : 'Fim do ensaio') : cue.name}</h2></header>
-            {!rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
+            <header><b>PREVIEW</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseLabels[upcoming] : 'Fim do ensaio') : cue.name}</h2></header>
+            {livePreview && liveId ? <YouTubePlayer id={liveId} />
+              : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
               : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
                 startedAt={now} copy={draft.copy} ceremony={rehearsalPreview} preview />}
             <p>{rehearsalCue ? lightingPresets[rehearsalCue.light].title : lightingPresets[draft.light].title} · {shots[rehearsalCue?.camera ?? draft.camera]}
@@ -344,11 +350,24 @@ function Desk() {
           </section>
           <section className="desk-monitor desk-program" data-revision={program?.version} data-cue={program?.scene.id}>
             <header><b>PROGRAM</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
-            {program?.slide === 'youtube' && program.youtubeId ? <YouTubePlayer id={program.youtubeId} />
+            {program?.youtubeId ? <YouTubePlayer id={program.youtubeId} />
               : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy} ceremony={rehearsal} /> : <div className="desk-feed" />}
             <p>{program ? `${lightingPresets[program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>
+        <section className="desk-card" aria-label="YouTube ao vivo">
+          <h2>YouTube ao vivo</h2>
+          <div className="desk-group">
+            <label>Link da transmissão<input type="url" value={liveLink} maxLength={250}
+              onChange={event => { setLiveLink(event.target.value); setLivePreview(false) }} /></label>
+            {gameAwardsStreams.map(item => <button type="button" key={item.id} onClick={() => {
+              setLiveLink('https://www.youtube.com/watch?v=' + item.id); setLivePreview(true)
+            }}>{item.label}</button>)}
+            <button type="button" disabled={!liveId} onClick={() => setLivePreview(true)}>Preparar no Preview</button>
+            {program?.youtubeId && <button type="button" disabled={busy}
+              onClick={() => void send({ action: 'youtube', youtubeId: null })}>Retirar do ar</button>}
+          </div>
+        </section>
         <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy}
           send={request => send({ action: 'ceremony', ...request })} />
         {!rehearsal && <section className="desk-card">

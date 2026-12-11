@@ -35,6 +35,7 @@ export interface DeskState {
   ceremony: CeremonyPreview | null
 }
 export type DeskAction =
+  | { action: 'youtube'; youtubeId: string | null }
   | ({ action: 'ceremony' } & CeremonyCommand)
   | { action: 'take'; cueId: string; draft?: Draft }
   | { action: 'next' | 'stop' }

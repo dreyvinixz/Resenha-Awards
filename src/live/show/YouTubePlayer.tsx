@@ -29,7 +29,7 @@ function YouTubeDialog({ id, close }: { id: string; close: () => void }) {
 }
 
 export function YouTubeAudience() {
-  const id = useStore(showStore, state => state.program?.slide === 'youtube' ? state.program.youtubeId : null)
+  const id = useStore(showStore, state => state.program?.youtubeId)
   return id ? <LiveScreen id={id} key={id} /> : null
 }
 

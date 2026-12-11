@@ -85,6 +85,20 @@ test('takes a YouTube source live, rejects raw URLs and clears it when stopped',
   assert.equal(controller.audience().program.slide, 'logo')
 })
 
+test('offers an external live preview while retaining the rehearsal phase', () => {
+  const { post, controller } = makeUnit(0)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  const before = controller.audience().program
+  assert.equal(post({ action: 'youtube', youtubeId: 'JwnIia1VOjw' }), null)
+  const live = controller.audience().program
+  assert.equal(live.youtubeId, 'JwnIia1VOjw')
+  assert.deepEqual(live.ceremony, before.ceremony)
+  assert.deepEqual(live.media, before.media)
+  assert.equal(post({ action: 'youtube', youtubeId: null }), null)
+  assert.equal(controller.audience().program.slide, before.slide)
+  assert.deepEqual(controller.audience().program.ceremony, before.ceremony)
+})
+
 test('schedules the frontal travelling for Director using the Program clock', async () => {
   const { controller, frames, post, director } = makeUnit(35)
   const command = { action: 'camera', shot: 'dolly', transitionMs: 800 }

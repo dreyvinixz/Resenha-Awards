@@ -47,11 +47,11 @@ export function StageScreen() {
     const { program, pending, preload } = showStore.getState()
     const hinted = pending?.slide ?? cueMap.get(preload ?? '')?.screen
     if (hinted) sources.current.ensure(hinted)
-    const slide = program?.slide ?? 'logo'
+    const slide = program?.youtubeId ? 'youtube' : program?.slide ?? 'logo'
     const at = program?.screenAt ?? -1
     const state = last.current
     const clock = roomTime()
-    const ceremony = program?.ceremony
+    const ceremony = program?.youtubeId ? null : program?.ceremony
     const age = Math.max(0, (ceremony?.pausedAt ?? clock) - at)
     const card = ceremony ? ceremonyCard(ceremony, age) : null
     art.current?.preload(pending?.ceremony ?? ceremony)
