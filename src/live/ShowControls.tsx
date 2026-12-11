@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { cameraModes, cameras, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
-import { connectionStore, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
+import { connectionStore, jumpInRoom, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
 import { shots } from './show/catalog.mjs'
 import { toggleShowAudio } from './show/audienceMedia'
@@ -110,7 +110,14 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
     </aside>
     </div>
     {show.camera === 'first' && <span className="live-reticle" aria-hidden="true" />}
-    {exploring && online && !seated && <TouchMovement />}
+    {exploring && online && !seated && <>
+      <TouchMovement />
+      <button className="live-touch-jump" type="button" aria-label="Pular" onClick={jumpInRoom}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 11l6-6 6 6m-6-6v13M7 20h10" />
+        </svg>
+      </button>
+    </>}
     {exploring && seatLabel && <>
       <div className="live-seat" role="status"><kbd>E</kbd> {seatLabel}</div>
       <button className="live-touch-seat" type="button" onClick={interactWithSeat}>{seatLabel}</button>
@@ -132,7 +139,7 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
       </button>
       <p className="live-help live-keyboard-help">
         {exploring
-          ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
+          ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>Espaço</kbd> Pular <b>·</b> <kbd>E</kbd> Assento</>
           : staticTravelling ? `${shots[shot]} em plano fixo · movimento reduzido` : 'Acompanhando a câmera oficial'}
       </p>
       {openingMusic && <p className="live-help live-music-credit">

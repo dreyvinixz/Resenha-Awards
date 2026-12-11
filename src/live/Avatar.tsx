@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useStore } from 'zustand'
 import { CanvasTexture, SRGBColorSpace, type Group, type Mesh, type Sprite } from 'three'
 import { actor } from './multiplayer/actor'
-import { wrapAngle } from './multiplayer/rules.mjs'
+import { jumpHeight, wrapAngle } from './multiplayer/rules.mjs'
 import { avatarAnimation, avatarTime, connectionStore, remotePose } from './multiplayer/connection'
 import type { AvatarPose } from './multiplayer/interpolation'
 import type { ActorAnimation, CharacterId, Person } from './multiplayer/protocol'
@@ -83,7 +83,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
       const onCeremonyStage = Boolean(self && actor.position[1] >= .95 && (ceremony?.presenters.includes(self) || ceremony?.winner?.actorId === self))
       p.visible = show.camera === 'third' || (show.camera === 'official' && Boolean(seated || transition || onCeremonyStage))
       const [x, y, z] = actor.position
-      p.x = x; p.y = y; p.z = z
+      p.x = x; p.y = y + jumpHeight(actor.jumpAt, now); p.z = z
       p.yaw = seated?.yaw ?? actor.yaw
       p.heading = actor.moving > .15 ? actor.heading : undefined
       p.seated = Boolean(seated)

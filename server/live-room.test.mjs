@@ -103,6 +103,23 @@ test('applies bounded movement, rejects out-of-order messages and stops on stale
   assert.deepEqual(second.read.frame.poses.find(p => p[0] === initial[0]), moved)
 })
 
+test('broadcasts a single jump timestamp and clears it on landing without moving the ground position', async t => {
+  const { make } = await setup(t)
+  const actor = await make()
+  const observer = await make()
+  const { self } = await actor.connect()
+  await observer.connect()
+  const floor = actor.selfPose()[2]
+  const seen = () => observer.read.frame.poses.find(pose => pose[0] === self)
+  actor.client.emit('room:jump')
+  const airborne = await eventually(() => seen()?.[7] && seen(), 'Observador não recebeu o pulo')
+  actor.client.emit('room:jump')
+  await wait(120)
+  assert.equal(seen()[7], airborne[7])
+  assert.equal(seen()[2], floor)
+  await eventually(() => seen()?.[7] === undefined, 'Pulo não encerrou')
+})
+
 test('reserves seats atomically across requests and restores or releases after interruption', { timeout: 20000 }, async t => {
   const { make, base } = await setup(t)
   const firstCookie = await guest(base)
@@ -125,6 +142,9 @@ test('reserves seats atomically across requests and restores or releases after i
   const cookie = [firstCookie, secondCookie][index]
   const id = owner.read.welcome.self
   await eventually(() => observer.read.roster.people.some(p => p.id === id && p.seatId === 'D-5'), 'Assento não sincronizado')
+  owner.client.emit('room:jump')
+  await wait(110)
+  assert.equal(observer.read.frame.poses.find(p => p[0] === id)[7], undefined)
   owner.client.io.engine.close()
   await eventually(() => observer.read.roster.people.some(p => p.id === id && !p.connected && p.seatId === 'D-5'), 'Reserva temporária desapareceu')
   const restored = await make(cookie)

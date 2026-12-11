@@ -5,6 +5,7 @@ import { floorHeight, room, screen, type CameraMode, type Vec3 } from './configu
 import { actor } from './PlayerController'
 import { liveStore } from './state'
 import { avatarAnimation, connectionStore, roomTime } from './multiplayer/connection'
+import { jumpHeight } from './multiplayer/rules.mjs'
 import { characters, defaultCharacter } from './characters/catalog.mjs'
 import { demoPresenters } from './characters/benchmark'
 import { seatMotion } from './characters/motion'
@@ -137,8 +138,10 @@ export function CameraController() {
     const transition = seatMotion(avatarAnimation(connection.self, now), now, seats)
     const blend = transition?.blend ?? Number(Boolean(seated))
     const eye = characters[connection.people.find(person => person.id === connection.self)?.avatar ?? defaultCharacter].seated.eye
+    const motion = show.lighting.settings.motion
+    const cameraLift = motion === 'reduced' || (motion === 'system' && reduce.current.matches) ? 0 : jumpHeight(actor.jumpAt, now)
     w.pivot.set(transition?.x ?? position[0],
-      (transition?.floor ?? (seated ? position[1] - .47 : position[1])) + MathUtils.lerp(1.66, eye, blend),
+      (transition?.floor ?? (seated ? position[1] - .47 : position[1])) + MathUtils.lerp(1.66, eye, blend) + cameraLift,
       transition?.z ?? position[2])
     w.euler.set(pitch, yaw, 0, 'YXZ')
     if (mode === 'first') {

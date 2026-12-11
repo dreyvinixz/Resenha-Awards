@@ -6,7 +6,7 @@ import { ceremonyMotion, characterAccess, newAnimation, react, speak, updateAnim
 import { clips, isCharacter, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
-import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
+import { createSeats, jumpDuration, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
 const channel = 'auditorium'
 const controlChannel = 'show-control'
@@ -129,9 +129,16 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   }
 
   function frame(now) {
-    return { tick, at: now, poses: Array.from(participants.values(), p =>
-      [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]) }
+    return { tick, at: now, poses: Array.from(participants.values(), p => {
+      const pose = [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]
+      if (isJumping(p, now)) pose.push(p.jumpAt)
+      return pose
+    }) }
   }
+
+  const isJumping = (person, now) => now < person.jumpAt + jumpDuration
+  const inTrophyHandoff = (rehearsal, person, now) => rehearsal?.trophy.status === 'winner'
+    && (rehearsal.trophy.id === person.id || rehearsal.trophy.from === person.id) && now - rehearsal.trophy.at < 900
 
   function publishAnimation(p) {
     io.to(channel).emit('room:animation', p.id, p.animation)
@@ -185,8 +192,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         p.processed = input.seq
         p.yaw = p.seatId ? 0 : input.yaw
       }
-      const awarded = rehearsal?.trophy.status === 'winner' && (rehearsal.trophy.id === p.id || rehearsal.trophy.from === p.id)
-        && now - rehearsal.trophy.at < 900
+      const awarded = inTrophyHandoff(rehearsal, p, now)
       const valid = p.socket && input && !p.seatId && !changingSeat && !awarded && now - p.lastUpdate <= 350
       const access = stageAccess(rehearsal, p)
       p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, access.privileged, access.rehearsal))
@@ -268,7 +274,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       const slot = (Number(id) - 1) % 32
       const x = slot === 0 ? 0 : ((slot % 8) - 3.5) * 1.04
       p = { key: who.key, id, avatar: assigned, animation: newAnimation(Date.now()), nextReaction: 0, speaking: false, position: [x, 0, 11.3 + Math.floor(slot / 8) * 0.8], yaw: 0,
-        socket: null, seatId: null, moving: false, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
+        socket: null, seatId: null, moving: false, jumpAt: 0, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
       participants.set(who.key, p)
     }
     if (!available.includes(p.avatar)) p.avatar = assigned
@@ -304,6 +310,13 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       p.input = { seq, forward, strafe, yaw: wrapAngle(yaw) }
     })
 
+    socket.on('room:jump', () => {
+      const now = Date.now()
+      if (p.seatId || isJumping(p, now) || (p.animation.seat && p.animation.until > now)
+        || inTrophyHandoff(show.ceremonyState(), p, now)) return
+      p.jumpAt = now + 70
+    })
+
     socket.on('room:seat', (request, ack) => {
       const now = Date.now()
       if (now - lastIntent < 200) return reply(ack, 'TOO_FAST')
@@ -316,6 +329,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         release(p)
         p.animation = newAnimation(now, 'StandUp', 1, { seat, phase: phase / 1000, until: now + Math.max(200, clips.StandUp - phase) })
       } else if (request?.action === 'sit') {
+        if (isJumping(p, now)) return reply(ack, 'BUSY')
         const seat = seatById.get(request.id)
         if (!seat) return reply(ack, 'BAD_SEAT')
         if (p.seatId || seat.occupant) return reply(ack, 'OCCUPIED')

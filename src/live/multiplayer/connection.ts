@@ -106,6 +106,7 @@ function applyRoster(roster: Roster) {
 }
 
 function forgetRoom() {
+  actor.jumpAt = undefined
   copies.clear()
   animations.clear()
   remoteIds.clear()
@@ -156,8 +157,9 @@ function acceptFrame(frame: Frame, forced = false) {
   lastTick = frame.tick
   const { self } = connectionStore.getState()
   for (const pose of frame.poses) {
-    const [id, x, y, z, yaw, , seq] = pose
+    const [id, x, y, z, yaw, , seq, jumpAt] = pose
     if (id === self) {
+      actor.jumpAt = jumpAt
       if (forced) snap([x / 1000, y / 1000, z / 1000], yaw / 1000)
       if (liveStore.getState().seated) continue
       const predicted: [number, number, number] = [x / 1000, y / 1000, z / 1000]
@@ -379,6 +381,11 @@ export function selectCharacter(id: CharacterId) {
 }
 export function reactInRoom(id: ReactionId) {
   if (canWalk()) socket?.timeout(2200).emit('room:react', id, actionResult)
+}
+
+export function jumpInRoom() {
+  const { seated, show } = liveStore.getState()
+  if (canWalk() && !seated && show.camera !== 'official') socket?.emit('room:jump')
 }
 export function setPresentationGesture(enabled: boolean) {
   if (canWalk()) socket?.timeout(2200).emit('room:speak', enabled, actionResult)

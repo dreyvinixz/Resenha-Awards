@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { poseAt } from './interpolation.ts'
 import { replayMovement } from './prediction.ts'
-import { createSeats, move, playerSpeed } from './rules.mjs'
+import { createSeats, jumpDuration, move, playerSpeed } from './rules.mjs'
 
 test('interpolates at render time, takes the shorter yaw arc and does not extrapolate stale packets', () => {
   const pose = {}
@@ -33,6 +33,18 @@ test('keeps the transition to a chair on its authoritative frame', () => {
   poseAt(history, 1050, pose)
   assert.equal(pose.seated, true)
   assert.equal(pose.y, 0.47)
+})
+
+test('renders the authoritative jump arc over the ground and lands even without a fresh packet', () => {
+  const rendered = {}
+  const start = 1100
+  const history = [{ at: 1050, value: ['1', 0, 210, 0, 0, 0, 4, start] }]
+  poseAt(history, start - 1, rendered)
+  assert.equal(rendered.y, 0.21)
+  poseAt(history, start + jumpDuration / 2, rendered)
+  assert.ok(Math.abs(rendered.y - 0.91) < 1e-9)
+  poseAt(history, start + jumpDuration, rendered)
+  assert.equal(rendered.y, 0.21)
 })
 
 test('shared movement limits diagonals and blocks the wall independently of FPS', () => {

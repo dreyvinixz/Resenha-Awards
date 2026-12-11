@@ -26,7 +26,7 @@ export interface Roster {
   occupied: number
 }
 
-export type Pose = [id: string, x: number, y: number, z: number, yaw: number, animation: 0 | 1 | 2, input: number]
+export type Pose = [id: string, x: number, y: number, z: number, yaw: number, animation: 0 | 1 | 2, input: number, jumpAt?: number]
 export interface Frame { tick: number; at: number; poses: Pose[] }
 export type SharedPresentation = Program
 export interface Welcome {
@@ -65,6 +65,7 @@ export interface ServerEvents {
 
 export interface ClientEvents {
   'room:input': (input: [number, number, number, number]) => void
+  'room:jump': () => void
   'room:character': (id: CharacterId, ack: (result: Ack) => void) => void
   'room:react': (reaction: ReactionId, ack: (result: Ack) => void) => void
   'ceremony:answer': (enabled: boolean, ack: (result: Ack) => void) => void
