@@ -61,6 +61,28 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-help b { margin: 0 3px }
 .live-reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%,-50%); background: #f4ddc0; border-radius: 50%; pointer-events: none }
 .live-seat { position: absolute; z-index: 2; left: 50%; bottom: 109px; transform: translateX(-50%); white-space: nowrap; padding: 8px 13px; border: 1px solid #cd986b; border-radius: 4px; background: #111223ed; color: #f6d4a6; font-size: 13px; pointer-events: none }
+.live-touch-move, .live-touch-seat, .live-touch-help { display: none }
+@media (any-pointer: coarse) {
+  .live-keyboard-help, .live-hud kbd, .live-seat { display: none }
+  .live-touch-help { display: block }
+  .live-touch-move {
+    position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); bottom: calc(82px + env(safe-area-inset-bottom));
+    display: grid; place-items: center; width: clamp(82px, 24vw, 104px); aspect-ratio: 1;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    border: 1px solid #aaa0c690; border-radius: 50%; background: #17192ac9; color: #f2e5f4;
+  }
+  .live-touch-thumb { display: grid; place-items: center; width: 45%; aspect-ratio: 1; border: 1px solid #ce9c72; border-radius: 50%; background: #322537; pointer-events: none }
+  .live-touch-thumb svg { width: 65%; height: 65% }
+  .live-room:has(.live-touch-move) .live-ceremony { bottom: calc(197px + env(safe-area-inset-bottom)) }
+  .live-touch-seat {
+    display: block; position: absolute; z-index: 3; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    min-height: 44px; padding: 6px 10px; border: 1px solid #cd986b; border-radius: 5px; background: #111223ed; color: #ffe0b8;
+    font-size: 12px; white-space: nowrap;
+  }
+}
+@media (any-pointer: coarse) and (max-width: 360px) {
+  .live-touch-seat { left: auto; right: 12px; transform: none; bottom: calc(140px + env(safe-area-inset-bottom)) }
+}
 .live-scene-message { position: absolute; inset: 13% 8%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; z-index: 2; color: #ead7c2; pointer-events: none }
 .live-scene-message p { max-width: 32rem; margin: 0 0 6px; color: #c9c5d9 }
 .live-scene-message a, .live-scene-message button { pointer-events: auto; color: #eec398; font-size: 13px }

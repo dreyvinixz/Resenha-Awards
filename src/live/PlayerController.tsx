@@ -4,19 +4,13 @@ import { MathUtils } from 'three'
 import { cameraModes } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
-import { canPresent, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, roomTime, seatRequest, setMovement } from './multiplayer/connection'
+import { canPresent, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, roomTime, setMovement } from './multiplayer/connection'
 import { move } from './multiplayer/rules.mjs'
+import { clearTouchMovement, interactWithSeat, touchMovement } from './playerInput'
 
 export { actor } from './multiplayer/actor'
 
 const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD']
-
-function interact() {
-  const { seats, seated, nearby } = liveStore.getState()
-  const target = seated ?? nearby
-  if (!target) return
-  seatRequest(seated ? 'stand' : 'sit', target.id)
-}
 
 const pressed = new Set<string>()
 
@@ -28,7 +22,7 @@ export function PlayerController() {
     let lastX = 0
     let lastY = 0
     const active = () => liveStore.getState().show.camera !== 'official'
-    const clear = () => { pressed.clear(); drag = null }
+    const clear = () => { pressed.clear(); clearTouchMovement(); drag = null }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey
         || (event.target instanceof HTMLElement && event.target.closest('button, a, select, input, textarea, summary'))) return
@@ -40,7 +34,7 @@ export function PlayerController() {
         event.preventDefault()
         pressed.add(event.code)
       }
-      if (event.code === 'KeyE' && !event.repeat) interact()
+      if (event.code === 'KeyE' && !event.repeat) interactWithSeat()
     }
     const onKeyUp = (event: KeyboardEvent) => { pressed.delete(event.code) }
     const look = (dx: number, dy: number) => {
@@ -51,7 +45,7 @@ export function PlayerController() {
       actor.pitch = MathUtils.clamp(actor.pitch - dy * 0.00255, -0.92, 0.75)
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 || !active()) return
+      if (event.button !== 0 || drag !== null || !active()) return
       canvas.focus({ preventScroll: true })
       if (event.pointerType === 'mouse' && event.shiftKey && canvas.requestPointerLock) {
         try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}) } catch { /* Drag remains available. */ }
@@ -105,11 +99,16 @@ export function PlayerController() {
     const transition = connectionStore.getState().animation
     const standingUp = transition?.clip === 'StandUp' && roomTime() < (transition.until ?? 0)
     const active = canWalk() && show.camera !== 'official' && !standingUp && !inHandoff(roomTime())
-    const forward = active ? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) : 0
-    const strafe = active ? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) : 0
-    setMovement(seated ? 0 : forward, seated ? 0 : strafe, actor.yaw)
+    let forward = 0
+    let strafe = 0
+    if (active && !seated) {
+      forward = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
+      strafe = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'))
+      if (!forward && !strafe) ({ forward, strafe } = touchMovement)
+    }
+    setMovement(forward, strafe, actor.yaw)
     let moving = false
-    if (active && !seated && (forward || strafe)) {
+    if (forward || strafe) {
       moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats, canPresent(), inRehearsal())
     }
     correctPosition(dt)
