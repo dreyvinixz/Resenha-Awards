@@ -8,7 +8,7 @@ import type { AvatarPose } from './multiplayer/interpolation'
 import type { ActorAnimation, CharacterId, Person } from './multiplayer/protocol'
 import { showStore } from './show/showState'
 import { liveStore } from './state'
-import { characters, defaultCharacter, seatedHip } from './characters/catalog.mjs'
+import { audienceAvatars, characters, seatedHip } from './characters/catalog.mjs'
 import { avatarRoots } from './characters/roots'
 import { CharacterAssets, useAnimator, useCharacterModel } from './characters/models'
 import { benchmarkCount, fixtures, type Fixture } from './characters/benchmark'
@@ -164,7 +164,7 @@ export function Avatar() {
 
   const mine = people.find(person => person.id === self)
   return <>
-    <AvatarRig assets={assets} self={self} id={mine?.avatar ?? defaultCharacter} />
+    <AvatarRig assets={assets} self={self} id={mine?.avatar ?? audienceAvatars[0]} />
     {people.filter(person => person.id !== self).map(person =>
       <AvatarRig key={person.id} assets={assets} person={person} id={person.avatar} />)}
   </>
