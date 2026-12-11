@@ -9,8 +9,7 @@ import { youtubeEmbed, youtubePermissions, youtubeTitle } from './youtube.mjs'
 
 const playerWidth = 960
 const playerHeight = 540
-const scale = screen.height / playerHeight
-const halfWidth = scale * playerWidth / 2
+const halfWidth = screen.width / 2
 const halfHeight = screen.height / 2
 const [x, y, z] = screen.position
 
@@ -26,7 +25,8 @@ function createSurface(parent: HTMLElement, id: string) {
   element.style.height = playerHeight + 'px'
   const plane = new CSS3DObject(element)
   plane.position.set(x, y, z + .012)
-  plane.scale.setScalar(scale)
+  // Preserve the complete native player while fitting the wider LED surface.
+  plane.scale.set(screen.width / playerWidth, screen.height / playerHeight, 1)
   const scene = new Scene().add(plane)
 
   const corners = [
@@ -45,10 +45,10 @@ function createSurface(parent: HTMLElement, id: string) {
     if (!visible) { element.replaceChildren(); return }
     const frame = document.createElement('iframe')
     frame.title = youtubeTitle(id)
-    frame.src = youtubeEmbed(id)
-    frame.allow = youtubePermissions
+    frame.allow = 'autoplay; ' + youtubePermissions
     frame.referrerPolicy = 'strict-origin-when-cross-origin'
     frame.allowFullscreen = true
+    frame.src = youtubeEmbed(id) + '?autoplay=1&mute=1&playsinline=1'
     element.appendChild(frame)
   }
 

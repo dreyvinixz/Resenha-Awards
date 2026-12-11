@@ -86,10 +86,9 @@ export function CameraController() {
     if (mode === 'official' && stageVideo) {
       const fov = 54
       const aspect = size.width / size.height
-      const videoWidth = screen.height * 16 / 9
       const framedHeight = Math.max(size.height * .52, Math.min(size.height * .88, 210))
-      const framedWidth = Math.max(size.width * .86, Math.min(size.width - 2, 210 * 16 / 9))
-      const distance = Math.max(screen.height * size.height / framedHeight, videoWidth * size.width / (framedWidth * aspect))
+      const framedWidth = Math.max(size.width * .86, Math.min(size.width - 4, 210 * screen.width / screen.height))
+      const distance = Math.max(screen.height * size.height / framedHeight, screen.width * size.width / (framedWidth * aspect))
         / (2 * Math.tan(MathUtils.degToRad(fov / 2)))
       camera.position.set(screen.position[0], screen.position[1], screen.position[2] + distance)
       camera.lookAt(...screen.position)
