@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Scene, Vector3 } from 'three'
+import { Box3, Frustum, Matrix4, Scene, Vector3 } from 'three'
 import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js'
 import { useStore } from 'zustand'
 import { screen } from '../configuration'
@@ -32,7 +32,11 @@ function createSurface(parent: HTMLElement, id: string) {
   const corners = [
     [x - halfWidth, y + halfHeight], [x + halfWidth, y + halfHeight],
     [x - halfWidth, y - halfHeight], [x + halfWidth, y - halfHeight],
-  ].map(([a, b]) => ({ position: new Vector3(a, b, z), projected: new Vector3() }))
+  ].map(([a, b]) => new Vector3(a, b, plane.position.z))
+  const bounds = new Box3().setFromPoints(corners)
+  const frustum = new Frustum()
+  const viewProjection = new Matrix4()
+  const projected = new Vector3()
   let width = 0
   let height = 0
   let mounted = false
@@ -59,15 +63,17 @@ function createSurface(parent: HTMLElement, id: string) {
       renderer.setSize(width, height)
     }
     camera.updateMatrixWorld()
-    const front = camera.position.z > z
-    for (const { position, projected } of corners) projected.copy(position).project(camera)
-    const [tl, tr, bl, br] = corners.map(corner => corner.projected)
-    const inside = front && corners.every(({ projected }) =>
-      Math.abs(projected.x) < .998 && Math.abs(projected.y) < .998 && projected.z > -1 && projected.z < 1)
-    const minWidth = Math.min(Math.abs(tr.x - tl.x), Math.abs(br.x - bl.x)) * width / 2
-    const minHeight = Math.min(Math.abs(tl.y - bl.y), Math.abs(tr.y - br.y)) * height / 2
-    const visible = inside && minWidth >= 200 && minHeight >= 200
-    element.style.visibility = visible ? 'visible' : 'hidden'
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(viewProjection)
+    const inView = camera.position.z > plane.position.z && frustum.intersectsBox(bounds)
+    // Start autoplay with the full player on screen, then let the viewport clip
+    // the already playing surface as the camera moves.
+    const visible = inView && (mounted || corners.every(corner => {
+      projected.copy(corner).applyMatrix4(viewProjection)
+      return Math.abs(projected.x) < .998 && Math.abs(projected.y) < .998 && projected.z > -1 && projected.z < 1
+    }))
+    const visibility = visible ? 'visible' : 'hidden'
+    if (element.style.visibility !== visibility) element.style.visibility = visibility
     if (visible) {
       if (!mounted || fallbackTimer !== undefined) toggle(true)
       renderer.render(scene, camera)
