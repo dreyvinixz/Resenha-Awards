@@ -91,7 +91,8 @@ export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, time: nu
       ctx.font = '500 23px Arial'
       ctx.fillText('C E R I M Ô N I A   V I R T U A L', width / 2, 361)
     } else {
-      const copy = slide === 'text' && custom ? { ...stageMedia.text, ...custom } : stageMedia[slide]
+      const copy = slide === 'youtube' ? { eyebrow: 'TRANSMISSÃO OFICIAL', title: 'YouTube ao vivo', subtitle: 'Abra o modo Telão para assistir' }
+        : slide === 'text' && custom ? { ...stageMedia.text, ...custom } : stageMedia[slide]
       ctx.fillStyle = '#ecc598'
       ctx.font = '600 24px Arial'
       ctx.fillText(copy.eyebrow, width / 2, 112)

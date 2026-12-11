@@ -9,6 +9,7 @@
  * @property {keyof typeof import('./catalog.mjs').shots} camera
  * @property {Partial<Record<typeof import('./catalog.mjs').channels[number], keyof typeof import('./catalog.mjs').assets>>} tracks
  * @property {{title:string, subtitle:string}} [copy]
+ * @property {string} [youtubeId]
  * @property {keyof typeof import('./catalog.mjs').specialEffects} [effect]
  * @property {number} [duration]
  * @property {'cut' | 'dissolve'} transition

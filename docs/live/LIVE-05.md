@@ -14,6 +14,12 @@ O ensaio usa o auditório, o Show Control, os avatares e as câmeras dos checkpo
 
 Os sete WAVs exatos usados pelo ensaio estão em [assets/live/ceremony/audio](../../assets/live/ceremony/audio/README.md). O [player de audição](http://127.0.0.1:5203/assets/live/ceremony/audio/index.html) permite abrir os áudios individualmente no servidor de desenvolvimento. A direção pode ajustar volume, mute e transporte no mixer existente. A plateia pode silenciar localmente e pode usar preferências de movimento reduzido.
 
+## Transmissão externa no telão
+
+Fora do ensaio, selecione **YouTube ao vivo** no campo **Telão** da central. Cole um link do YouTube ou escolha uma das transmissões oficiais do The Game Awards 2026. O Preview é privado. **TAKE** coloca a fonte no ar, atualiza o telão do palco e libera **Assistir no telão** para a plateia. Nesse modo, cada espectador usa o player oficial e pode sair para voltar ao auditório. **Abrir no YouTube** fica disponível abaixo do player. Use outra cena ou **Pausar mídias e efeitos** para tirar a fonte do ar.
+
+O servidor sincroniza a escolha da fonte. O YouTube controla a reprodução, os anúncios e a latência de cada espectador. O player HTML é exibido no modo de exibição do telão, com os controles nativos visíveis. [Documentação do YouTube IFrame Player](https://developers.google.com/youtube/iframe_api_reference).
+
 ## Arquitetura
 
 ```mermaid

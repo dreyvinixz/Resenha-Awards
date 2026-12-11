@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CeremonyAudience } from './ceremony/Audience'
+import { YouTubeAudience } from './show/YouTubePlayer'
 import { ShowControls } from './ShowControls'
 import { SceneMessage } from './SceneMessage'
 import { lightingAudio } from './lighting/AudioAnalyzer'
@@ -37,7 +38,7 @@ function Live() {
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
     </SceneBoundary>
-    {!lost && <><ShowControls />{demoPresenters ? <span className="live-benchmark">Prévia dos apresentadores</span> : benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /><CeremonyAudience /></>}</>}
+    {!lost && <><ShowControls />{demoPresenters ? <span className="live-benchmark">Prévia dos apresentadores</span> : benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /><CeremonyAudience /><YouTubeAudience /></>}</>}
   </main>
 }
 

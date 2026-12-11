@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { io } from 'socket.io-client'
+import { parseYouTubeId } from '../src/live/show/youtube.mjs'
 import { createShowControl } from './show-control.mjs'
 import { playbackCorrection, playbackDrift, mediaPosition } from '../src/live/show/timing.mjs'
 import { liveSocketPath } from '../src/live/multiplayer/rules.mjs'
@@ -63,6 +64,25 @@ test('rejects unauthorized, duplicate, stale and non-catalog commands and aborts
   assert.equal(frames[0].media.music.playing, false)
   assert.equal(frames[0].version, 2)
   assert.ok(controller.desk().audit.some(item => item.result === 'FORBIDDEN'))
+})
+
+test('takes a YouTube source live, rejects raw URLs and clears it when stopped', () => {
+  const { controller, director, post } = makeUnit(0)
+  const id = 'JwnIia1VOjw'
+  assert.equal(parseYouTubeId('https://www.youtube.com/watch?v=' + id), id)
+  assert.equal(parseYouTubeId('https://youtu.be/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com/live/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com.evil.invalid/watch?v=' + id), undefined)
+  const draft = { screen: 'youtube', light: 'presentation', intensity: 1, speed: 1, camera: 'screen',
+    tracks: { music: 'theme' }, transition: 'cut', transitionMs: 0, youtubeId: id }
+  assert.equal(post({ action: 'take', cueId: 'opening', draft }, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post({ action: 'take', cueId: 'opening', draft: { ...draft, youtubeId: 'https://youtu.be/' + id } }), 'BAD_SHOW')
+  assert.equal(post({ action: 'take', cueId: 'opening', draft }), null)
+  assert.equal(controller.audience().program.youtubeId, id)
+  assert.equal(controller.audience().program.media.music.asset, null)
+  assert.equal(post({ action: 'stop' }), null)
+  assert.equal(controller.audience().program.youtubeId, null)
+  assert.equal(controller.audience().program.slide, 'logo')
 })
 
 test('schedules the frontal travelling for Director using the Program clock', async () => {
