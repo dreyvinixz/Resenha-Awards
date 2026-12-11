@@ -7,6 +7,8 @@ import { connectionStore, requestCueAdvance, roomTime, sendShared } from './mult
 import { audioPreferences, showStore } from './show/showState'
 import { shots } from './show/catalog.mjs'
 import { toggleShowAudio } from './show/audienceMedia'
+import { interactWithSeat } from './playerInput'
+import { TouchMovement } from './TouchMovement'
 import type { LightingSettings } from './lighting/LightingState'
 
 const media = (Object.keys(slides) as Slide[]).filter(key => key !== 'youtube')
@@ -36,6 +38,7 @@ export function ShowControls() {
   const audioLabel = audioEnabled ? 'Silenciar áudio' : 'Ativar áudio'
   const volume = useStore(audioPreferences, state => state.volume)
   const exploring = show.camera !== 'official'
+  const seatLabel = seated ? `Levantar · assento ${seated.id}` : nearby ? `Sentar · assento ${nearby.id}` : null
 
   return <>
     <header className="live-header">
@@ -101,9 +104,11 @@ export function ShowControls() {
       </div>
     </aside>
     {show.camera === 'first' && <span className="live-reticle" aria-hidden="true" />}
-    {exploring && (seated || nearby) && <div className="live-seat" role="status">
-      <kbd>E</kbd> {seated ? `Levantar · assento ${seated.id}` : `Sentar · assento ${nearby!.id}`}
-    </div>}
+    {exploring && online && !seated && <TouchMovement />}
+    {exploring && seatLabel && <>
+      <div className="live-seat" role="status"><kbd>E</kbd> {seatLabel}</div>
+      <button className="live-touch-seat" type="button" onClick={interactWithSeat}>{seatLabel}</button>
+    </>}
     <footer className="live-hud">
       <nav aria-label="Câmeras do auditório">
         {cameraModes.map((key, index) => <button key={key} type="button" aria-label={cameras[key]} aria-pressed={show.camera === key}
@@ -118,10 +123,13 @@ export function ShowControls() {
           <path d={audioEnabled ? 'M16 9a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10' : 'M16 9l5 6m0-6-5 6'} />
         </svg>
       </button>
-      <p className="live-help">
+      <p className="live-help live-keyboard-help">
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
           : staticTravelling ? `${shots[shot]} em plano fixo · movimento reduzido` : 'Acompanhando a câmera oficial'}
+      </p>
+      <p className="live-help live-touch-help">
+        {exploring ? 'Use o controle para andar · Arraste a cena para olhar' : 'Toque em 1ª ou 3ª pessoa para andar'}
       </p>
       {openingMusic && <p className="live-help live-music-credit">
         <a href="https://www.scottbuckley.com.au/library/uprising/" target="_blank" rel="noreferrer">Uprising · Scott Buckley</a>
