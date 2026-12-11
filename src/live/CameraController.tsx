@@ -86,7 +86,8 @@ export function CameraController() {
     if (mode === 'official' && stageVideo) {
       const fov = 54
       const aspect = size.width / size.height
-      const framedHeight = Math.max(size.height * .52, Math.min(size.height * .88, 210))
+      const compactLandscape = size.height <= 420 && aspect > 1.3
+      const framedHeight = compactLandscape ? size.height * .6 : Math.max(size.height * .52, Math.min(size.height * .88, 210))
       const framedWidth = Math.max(size.width * .86, Math.min(size.width - 4, 210 * screen.width / screen.height))
       const distance = Math.max(screen.height * size.height / framedHeight, screen.width * size.width / (framedWidth * aspect))
         / (2 * Math.tan(MathUtils.degToRad(fov / 2)))

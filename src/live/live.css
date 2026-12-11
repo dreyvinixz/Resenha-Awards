@@ -18,7 +18,10 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-brand-icon i:nth-child(2) { height: 21px; background: #f3c58f }
 .live-brand-icon i:nth-child(3) { height: 15px; background: #b98261 }
 .live-toggle, .live-scene-message button { cursor: pointer; color: #f6edfa; border: 1px solid #aeb3df52; padding: 8px 12px; background: #111223dd; border-radius: 5px; font-size: 12px }
-.live-toggle span { color: #e8b37e; margin-right: 5px }
+.live-toggle { display: inline-flex; align-items: center; gap: 6px }
+.live-toggle svg { color: #e8b37e }
+.live-options { display: contents }
+.live-toggle-mobile, .live-camera-short { display: none }
 .live-toggle:hover, .live-hud button:hover { border-color: #cca679 }
 .live-controls { position: absolute; right: clamp(14px, 2.5vw, 36px); top: clamp(58px, 8vw, 78px); width: min(260px, calc(100vw - 28px)); max-height: calc(100% - 150px); overflow: auto; padding: 16px; border: 1px solid #535671; border-radius: 7px; background: #101121f3; box-shadow: 0 15px 48px #0007; }
 .live-controls h1 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #f6dfc4 }
@@ -61,10 +64,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-help b { margin: 0 3px }
 .live-reticle { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%,-50%); background: #f4ddc0; border-radius: 50%; pointer-events: none }
 .live-seat { position: absolute; z-index: 2; left: 50%; bottom: 109px; transform: translateX(-50%); white-space: nowrap; padding: 8px 13px; border: 1px solid #cd986b; border-radius: 4px; background: #111223ed; color: #f6d4a6; font-size: 13px; pointer-events: none }
-.live-touch-move, .live-touch-seat, .live-touch-help { display: none }
+.live-touch-move, .live-touch-seat { display: none }
 @media (any-pointer: coarse) {
   .live-keyboard-help, .live-hud kbd, .live-seat { display: none }
-  .live-touch-help { display: block }
   .live-touch-move {
     position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); bottom: calc(82px + env(safe-area-inset-bottom));
     display: grid; place-items: center; width: clamp(82px, 24vw, 104px); aspect-ratio: 1;
@@ -119,3 +121,38 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-roster strong { font-weight: 500 }
 .live-roster small { color: #e6bf9a }
 .live-controls select:disabled, .live-controls input:disabled { opacity: .63 }
+
+@media (any-pointer: coarse) and (max-width: 1024px) {
+  .live-header { z-index: 8; padding: 8px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); align-items: center }
+  .live-brand { font-size: 11px; gap: 6px; letter-spacing: .1em }
+  .live-brand small, .live-toggle-desktop, .live-camera-label { display: none }
+  .live-toggle-mobile, .live-camera-short { display: inline }
+  .live-toggle { min-height: 44px; padding: 0 9px; background: #101121a8 }
+  .live-toggle svg { width: 16px; height: 16px }
+  .live-options { display: none }
+  .live-options[data-open="true"] {
+    display: grid; gap: 10px; position: absolute; z-index: 7; top: 56px; right: max(12px, env(safe-area-inset-right));
+    width: min(320px, calc(100% - 24px)); max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain;
+    padding: 10px; border: 1px solid #676582; border-radius: 8px; background: #101121f5;
+  }
+  .live-options .live-controls, .live-options .live-connection, .live-options .live-character, .live-options .live-youtube-toggle {
+    position: static; width: auto; max-width: none; max-height: none; margin: 0;
+  }
+  .live-options .live-character { justify-items: stretch }
+  .live-options .live-character section { grid-row: auto }
+  .live-options .live-youtube-toggle { justify-content: start }
+  .live-options .live-youtube-toggle button, .live-options .live-youtube-toggle a { font-size: 12px; display: inline-grid; align-items: center; min-height: 38px }
+  .live-options .live-controls { box-shadow: none; border: none; padding: 0; background: transparent }
+  .live-hud { padding: 0 8px max(5px, env(safe-area-inset-bottom)); background: none; z-index: 2 }
+  .live-hud button { min-width: 44px; min-height: 44px; justify-content: center; padding: 4px 8px }
+  .live-hud .live-audio-unlock { min-height: 44px }
+  .live-touch-move {
+    left: max(8px, env(safe-area-inset-left)); bottom: max(12px, calc(env(safe-area-inset-bottom) + 4px));
+    width: clamp(64px, 20vmin, 82px); background: #17192a85;
+  }
+  .live-touch-seat { bottom: calc(58px + env(safe-area-inset-bottom)) }
+  .live-room:has(.live-touch-move) .live-ceremony { bottom: calc(100px + env(safe-area-inset-bottom)) }
+}
+@media (any-pointer: coarse) and (max-width: 440px) and (orientation: portrait) {
+  .live-touch-move { bottom: calc(58px + env(safe-area-inset-bottom)) }
+}

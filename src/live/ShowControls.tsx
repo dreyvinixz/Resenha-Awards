@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { cameraModes, cameras, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
@@ -22,7 +22,7 @@ function subscribeToReducedMotion(change: () => void) {
   return () => reducedMotion.removeEventListener('change', change)
 }
 
-export function ShowControls() {
+export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const { show, nearby, seated, captured, position, fps, frameMs, calls, triangles, video } = useStore(liveStore)
   const online = useStore(connectionStore, state => state.status === 'online')
@@ -46,10 +46,15 @@ export function ShowControls() {
         <span className="live-brand-icon" aria-hidden="true"><i /><i /><i /></span>
         <span>RESENHA <strong>AWARDS</strong><small>AUDITÓRIO VIRTUAL · 2026</small></span>
       </a>
-      <button className="live-toggle" type="button" aria-controls="show-controls" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-        <span aria-hidden="true">≡</span> Direção
+      <button className="live-toggle" type="button" aria-controls="live-options" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <span className="live-toggle-desktop">Direção</span><span className="live-toggle-mobile">Menu</span>
       </button>
     </header>
+    <div className="live-options" id="live-options" data-open={open}>
+    {audienceTools}
     <aside className="live-controls" id="show-controls" aria-label="Direção da cerimônia" hidden={!open}>
       <h1>Direção da cerimônia</h1>
       {canDirect && <a className="live-desk-link" href="/live/controle/" target="_blank" rel="noopener">Abrir central de direção</a>}
@@ -103,6 +108,7 @@ export function ShowControls() {
         <output aria-label="Posição do personagem" data-position={position.join(',')}>X {format.format(position[0])} · Y {format.format(position[1])} · Z {format.format(position[2])}</output>
       </div>
     </aside>
+    </div>
     {show.camera === 'first' && <span className="live-reticle" aria-hidden="true" />}
     {exploring && online && !seated && <TouchMovement />}
     {exploring && seatLabel && <>
@@ -113,7 +119,8 @@ export function ShowControls() {
       <nav aria-label="Câmeras do auditório">
         {cameraModes.map((key, index) => <button key={key} type="button" aria-label={cameras[key]} aria-pressed={show.camera === key}
           onClick={event => { direct({ type: 'camera', value: key }); event.currentTarget.blur() }}>
-          <kbd>{index + 1}</kbd><span>{cameras[key]}</span>
+          <kbd>{index + 1}</kbd><span className="live-camera-label">{cameras[key]}</span>
+          <span className="live-camera-short" aria-hidden="true">{key === 'official' ? 'Oficial' : key === 'first' ? '1ª' : '3ª'}</span>
         </button>)}
       </nav>
       <button className="live-audio-unlock live-icon-button" type="button"
@@ -127,9 +134,6 @@ export function ShowControls() {
         {exploring
           ? <><kbd>WASD</kbd> Mover <b>·</b> {captured ? 'Mouse livre com Esc' : 'Arraste para olhar · Shift + clique captura o mouse'} <b>·</b> <kbd>E</kbd> Assento</>
           : staticTravelling ? `${shots[shot]} em plano fixo · movimento reduzido` : 'Acompanhando a câmera oficial'}
-      </p>
-      <p className="live-help live-touch-help">
-        {exploring ? 'Use o controle para andar · Arraste a cena para olhar' : 'Toque em 1ª ou 3ª pessoa para andar'}
       </p>
       {openingMusic && <p className="live-help live-music-credit">
         <a href="https://www.scottbuckley.com.au/library/uprising/" target="_blank" rel="noreferrer">Uprising · Scott Buckley</a>

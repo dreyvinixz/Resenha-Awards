@@ -34,11 +34,16 @@ function Live() {
     lightingAudio.dispose()
     setLost(true)
   }, [])
+  const preview = demoPresenters || benchmarkCount > 0
   return <main className="live-room" aria-label="Resenha Awards · Auditório virtual">
     <SceneBoundary>
       {lost ? <SceneMessage kind="lost" /> : <Suspense fallback={<SceneMessage kind="loading" />}><Scene onContextLost={onContextLost} /></Suspense>}
     </SceneBoundary>
-    {!lost && <><ShowControls />{demoPresenters ? <span className="live-benchmark">Prévia dos apresentadores</span> : benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <><ConnectionHud /><CharacterControls /><CeremonyAudience /><YouTubeAudience /></>}</>}
+    {!lost && <>
+      <ShowControls audienceTools={!preview && <><YouTubeAudience /><CharacterControls /><ConnectionHud /></>} />
+      {demoPresenters ? <span className="live-benchmark">Prévia dos apresentadores</span>
+        : benchmarkCount ? <span className="live-benchmark">Benchmark local · {benchmarkCount} avatares</span> : <CeremonyAudience />}
+    </>}
   </main>
 }
 
