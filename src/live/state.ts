@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla'
+import { showStore } from './show/showState.ts'
 import { cameras, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
 import { createSeats, hasBackgroundSpectator, seatReach } from './multiplayer/rules.mjs'
 
@@ -99,8 +100,9 @@ export const liveStore = createLiveStore()
 
 export function direct(command: ShowCommand) {
   const { show } = liveStore.getState()
-  if (command.type === 'camera' && command.value === 'official' && document.pointerLockElement) {
-    document.exitPointerLock()
+  if (command.type === 'camera') {
+    if (showStore.getState().youtubeFocus !== null) showStore.setState({ youtubeFocus: null })
+    if (command.value === 'official' && document.pointerLockElement) document.exitPointerLock()
   }
   liveStore.setState({ show: applyShowCommand(show, command) })
 }

@@ -214,6 +214,7 @@ function Desk() {
   const [latency, setLatency] = useState<number | null>(null)
   const [status, setStatus] = useState('Conectando')
   const [message, setMessage] = useState('')
+  const [liveAction, setLiveAction] = useState(false)
   const [pendingRequest, setPending] = useState(false)
   const [now, setNow] = useState(Date.now)
   const [selection, select] = useState('opening')
@@ -233,6 +234,7 @@ function Desk() {
   const busy = !online || !desk || Boolean(pending) || pendingRequest
   const rehearsal = program?.ceremony
   const cycle = program?.lightCycle ? sampleStageCycle(program.lightCycle.at, rehearsal?.pausedAt ?? now) : null
+  const onAirEffects = program?.effects.filter(effect => effect.at <= now && now < effect.until) ?? []
   const upcoming = desk?.ceremony?.next
   const official = rehearsal?.mode === 'official'
   const plannedNominee = desk?.ceremony?.cast.nominee
@@ -307,6 +309,7 @@ function Desk() {
   const send: Send = async action => {
     if (!socket.current?.connected || !live.current || pendingRequest) return false
     setPending(true)
+    setLiveAction(action.action === 'camera' || action.action === 'effect')
     setMessage('')
     try {
       const result = await socket.current.timeout(2600).emitWithAck('show:command', {
@@ -412,7 +415,7 @@ function Desk() {
           <button type="button" aria-label="NEXT" title="Preparar a próxima cena na prévia" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(upcoming ?? null); else advance(selection) }}>Próxima cena</button>
           <button type="button" aria-label="TAKE" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>Transmitir · TAKE</button>
           <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
-          {(message || pending || prepared && prepared === upcoming) && <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : 'Próxima fase preparada')}</p>}
+          {(message && !liveAction || pending || prepared && prepared === upcoming) && <p role="status">{(!liveAction && message) || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : 'Próxima fase preparada')}</p>}
         </section>
         <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
           send={request => send({ action: 'ceremony', ...request })} />
@@ -440,6 +443,12 @@ function Desk() {
         </details>
         <details className="desk-card desk-disclosure">
           <summary>Câmera e efeitos ao vivo</summary>
+          <p className="desk-live-status">
+            <span role="status">{program ? `Câmera no ar · ${shots[program.camera.shot]}` : 'Câmera aguardando conexão'}
+              {' · '}{onAirEffects.length ? onAirEffects.map(effect => specialEffects[effect.kind]).join(', ') : 'Sem efeitos ativos'}</span>
+            <a href="/live/" target="_blank" rel="noopener">Ver no auditório</a>
+          </p>
+          {liveAction && message && <p role="alert">{message}</p>}
           <div className="desk-group">
             <label>Plano oficial
               <select value={officialShot} onChange={event => setOfficialShot(event.target.value as Shot)}>
@@ -449,7 +458,7 @@ function Desk() {
             <label>Transição (ms)
               <input type="number" min={0} max={2500} step={50} value={cameraTransition} onChange={event => setCameraTransition(event.target.valueAsNumber)} />
             </label>
-            <button type="button" disabled={busy} onClick={() => void send({ action: 'camera', shot: officialShot, transitionMs: cameraTransition })}>Transmitir câmera</button>
+            <button type="button" disabled={busy || !Number.isFinite(cameraTransition) || cameraTransition < 0 || cameraTransition > 2500} onClick={() => void send({ action: 'camera', shot: officialShot, transitionMs: cameraTransition })}>Transmitir câmera</button>
             <label>Efeito temporário
               <select value={fx} onChange={event => setFx(event.target.value as Effect)}>
                 {Object.entries(specialEffects).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

@@ -76,9 +76,10 @@ export function CameraController() {
     const dt = Math.min(delta, 0.075)
     const w = work.current
     const narrow = Math.min(1, size.width / size.height / 1.26)
-    const { program, cameraTransitions } = showStore.getState()
+    const { program, cameraTransitions, youtubeFocus } = showStore.getState()
     const current = program?.camera ?? fallbackShot
-    const stageVideo = Boolean(program?.youtubeId)
+    const stageVideo = Boolean(program?.youtubeId &&
+      (current.shot === 'screen' || youtubeFocus === program.youtubeId + ':' + current.startedAt))
     const label = mode === 'official' ? 'official:' + (stageVideo ? 'screen' : current.shot) : 'personal:' + mode
     if (w.announced !== label) {
       w.announced = label
@@ -99,7 +100,8 @@ export function CameraController() {
       return
     }
     if (mode === 'official') {
-      const now = program?.ceremony?.pausedAt ?? roomTime()
+      const pausedAt = program?.ceremony?.pausedAt
+      const now = pausedAt && current.startedAt < pausedAt ? pausedAt : roomTime()
       const preference = show.lighting.settings.motion
       const motion = preference === 'full' || (preference === 'system' && !reduce.current.matches)
       const animateTransitions = cameraTransitions && motion
@@ -108,7 +110,9 @@ export function CameraController() {
       const progress = MathUtils.clamp((now - current.startedAt) / Math.max(1, transition), 0, 1)
       if (animateTransitions && transition && current.previous && progress < 1) {
         w.priorLook.copy(w.rotator.quaternion)
-        const before = officialPose(current.previous, current.startedAt, motion, w.priorEye, w.rotator)
+        const before = officialPose(current.previous,
+          pausedAt && current.previous.startedAt < pausedAt ? Math.min(pausedAt, current.startedAt) : current.startedAt,
+          motion, w.priorEye, w.rotator)
         const eased = progress * progress * (3 - 2 * progress)
         w.desired.lerpVectors(w.priorEye, w.desired, eased)
         w.rotator.quaternion.slerp(w.priorLook, eased)

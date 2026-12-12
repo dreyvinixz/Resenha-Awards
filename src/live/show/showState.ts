@@ -7,6 +7,7 @@ export const showStore = createStore(() => ({
   pending: null as Program | null,
   preload: null as string | null,
   cameraTransitions: true,
+  youtubeFocus: null as string | null,
 }))
 export const audioPreferences = createStore(() => ({
   unlocked: false,

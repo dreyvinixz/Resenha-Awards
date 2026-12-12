@@ -42,8 +42,8 @@ function Confetti() {
     }
     mesh.current.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh key={count} ref={mesh} args={[undefined, undefined, count]} visible={false} frustumCulled={false}>
-    <boxGeometry args={[0.058, 0.021, 0.107]} />
+  return <instancedMesh name="Confetes da cerimônia" key={count} ref={mesh} args={[undefined, undefined, count]} visible={false} frustumCulled={false}>
+    <boxGeometry args={[0.09, 0.024, 0.145]} />
     <meshBasicMaterial ref={material} transparent depthWrite={false} toneMapped={false} />
   </instancedMesh>
 }
@@ -55,7 +55,7 @@ function Smoke() {
   useFrame(() => {
     const { effects, quality } = liveStore.getState().show
     material.current.opacity = effects && quality !== 'low'
-      ? effectWeight(showStore.getState().program, 'smoke', roomTime()) * 0.20 : 0
+      ? effectWeight(showStore.getState().program, 'smoke', roomTime()) * 0.32 : 0
     material.current.visible = material.current.opacity > 0.004
   })
   return <sprite position={[0, 2.6, -10.2]} scale={[15.8, 3.7, 1]}>

@@ -17,7 +17,11 @@ export function YouTubeAudience() {
   const id = useStore(showStore, state => state.program?.youtubeId)
   if (!id) return null
   return <div className="live-youtube-toggle">
-    <button type="button" onClick={() => direct({ type: 'camera', value: 'official' })}>Assistir no telão</button>
+    <button type="button" onClick={() => {
+      const program = showStore.getState().program
+      direct({ type: 'camera', value: 'official' })
+      if (program?.youtubeId) showStore.setState({ youtubeFocus: program.youtubeId + ':' + program.camera.startedAt })
+    }}>Assistir no telão</button>
     <a href={youtubeWatch(id)} target="_blank" rel="noopener noreferrer">Abrir no YouTube</a>
   </div>
 }

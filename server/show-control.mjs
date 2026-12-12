@@ -146,7 +146,9 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
   const ceremony = newCeremony(officialResults)
   let pausedTracks = []
   let program = initial(clock())
-  if (isYouTubeId(startupYouTubeId)) program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId }
+  if (isYouTubeId(startupYouTubeId)) {
+    program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId, camera: { ...program.camera, shot: 'screen' } }
+  }
   let pending = null
   let tasks = null
   let autoTimer = null
@@ -302,7 +304,10 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     let next
     if (action === 'youtube') {
       if (request.youtubeId !== null && !isYouTubeId(request.youtubeId)) return reject(actor, action, 'BAD_SHOW')
-      next = { ...program, youtubeId: request.youtubeId }
+      const camera = request.youtubeId
+        ? changeCamera(program, 'screen', at, fade('cut', 0))
+        : program.camera
+      next = { ...program, youtubeId: request.youtubeId, camera }
       if (request.youtubeId === null && program.slide === 'youtube') next = { ...next, slide: 'logo', screenAt: at }
     } else if (action === 'media') {
       next = transport(program, request, at)
@@ -330,7 +335,10 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     }
     if (!next) return reject(actor, action, 'BAD_SHOW')
     clearTimeout(autoTimer)
-    schedule(next, actor, action === 'lighting' ? 'Iluminação ao vivo' : action, now, at,
+    const label = action === 'lighting' ? 'Iluminação ao vivo'
+      : action === 'camera' ? 'Câmera · ' + shots[request.shot]
+      : action === 'effect' ? 'Efeito · ' + specialEffects[request.kind] : action
+    schedule(next, actor, label, now, at,
       action === 'lighting' ? next.lightTransition : transition)
     return null
   }
@@ -365,8 +373,10 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       const panorama = next.panorama
       next.panorama = { ...panorama, at: panorama.at + outcome.resume,
         previous: panorama.previous ? { ...panorama.previous, at: panorama.previous.at + outcome.resume } : null }
-      next.camera = { ...next.camera, startedAt: next.camera.startedAt + outcome.resume,
-        previous: next.camera.previous ? { ...next.camera.previous, startedAt: next.camera.previous.startedAt + outcome.resume } : null }
+      if (next.camera.startedAt < program.ceremony.pausedAt) {
+        next.camera = { ...next.camera, startedAt: next.camera.startedAt + outcome.resume,
+          previous: next.camera.previous ? { ...next.camera.previous, startedAt: next.camera.previous.startedAt + outcome.resume } : null }
+      }
       next.scene = { ...next.scene, startedAt: next.scene.startedAt + outcome.resume }
       next.media = Object.fromEntries(channels.map(channel => [channel, { ...program.media[channel],
         at: now, playing: pausedTracks.includes(channel) && Boolean(program.media[channel].asset) }]))
