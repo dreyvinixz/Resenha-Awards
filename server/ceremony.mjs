@@ -88,7 +88,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
   function command(state, req, at, lookup) {
     switch (req.op) {
       case 'start':
-        if (state) return 'CEREMONY_STATE'
+        if (state && !(state.mode === 'rehearsal' && req.mode === 'official')) return 'CEREMONY_STATE'
         if (req.mode !== undefined && !['rehearsal', 'official'].includes(req.mode)) return 'BAD_CEREMONY'
         if (req.mode === 'official' && !officialResults) return 'NO_OFFICIAL_RESULT'
         cast = new Map()
@@ -99,7 +99,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
           card: 0, cardMs: 4200, cardOrder: [], gesture: null, collective: null,
         } }
       case 'finish':
-        return state?.phase === 'closing' ? { state: null } : 'CEREMONY_STATE'
+        return state?.mode === 'rehearsal' || state?.phase === 'closing' ? { state: null } : 'CEREMONY_STATE'
       case 'pause':
         return canAct(state) ? { state: { ...state, pausedAt: at, collective: null }, pause: true } : 'CEREMONY_STATE'
       case 'resume':

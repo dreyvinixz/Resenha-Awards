@@ -143,6 +143,28 @@ test('edited previews apply only on TAKE and protect the official result screen'
   assert.equal(program().media.music.asset, 'ceremonyReveal')
 })
 
+test('the director can leave a rehearsal or switch to official without reaching the closing phase', () => {
+  const c = suite(0, awardCategories.map(() => [0]))
+  assert.equal(c.post('start'), null)
+  assert.equal(c.post('phase', { phase: 'reveal' }), null)
+  assert.ok(c.state().winner)
+  assert.equal(c.post('pause'), null)
+  assert.equal(c.post('finish', {}, c.winner), 'FORBIDDEN')
+  assert.equal(c.post('finish'), null)
+  const reception = c.show.audience().program
+  assert.equal(reception.ceremony, null)
+  assert.equal(reception.slide, 'logo')
+  assert.deepEqual(reception.effects, [])
+  assert.equal(reception.media.music.asset, null)
+  assert.equal(c.post('start'), null)
+  assert.equal(c.post('phase', { phase: 'reveal' }), null)
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  assert.equal(c.state().mode, 'official')
+  assert.equal(c.state().phase, 'reception')
+  assert.equal(c.state().winner, null)
+  assert.equal(c.post('finish'), 'CEREMONY_STATE')
+})
+
 test('direct phase selection is rehearsal-only and leaves official sequencing intact', () => {
   const demo = suite()
   assert.equal(demo.post('start'), null)

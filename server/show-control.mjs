@@ -353,7 +353,12 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     clearTimeout(tasks)
     clearTimeout(autoTimer)
     if (outcome.scene || outcome.pause) auto = false
+    const leavingRehearsal = request.op === 'finish' && program.ceremony?.mode === 'rehearsal'
     let next = outcome.scene ? ceremonyProgram(program, outcome.state, at, scene) : { ...program }
+    if (leavingRehearsal) {
+      next = cueProgram(program, { ...cueMap.get('reception'), tracks: {}, duration: undefined }, at)
+      pausedTracks = []
+    }
     if (outcome.pause) {
       next.youtubeId = null
       pausedTracks = channels.filter(channel => program.media[channel].playing)
@@ -383,7 +388,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     }
     if (outcome.screen) { next.screenAt = at; next.screenTransition = fade('dissolve', 420) }
     if (outcome.applause) next.media = { ...next.media, sfx: track('sfx', 'applause', at, next.media.sfx) }
-    const transition = outcome.scene ? next.screenTransition : fade('cut', 0)
+    const transition = outcome.scene || leavingRehearsal ? next.screenTransition : fade('cut', 0)
     schedule({ ...next, ceremony: outcome.state }, actor, label, now, at, transition)
     return null
   }

@@ -5,6 +5,7 @@ import { CSS3DObject, CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer
 import { useStore } from 'zustand'
 import { screen } from '../configuration'
 import { showStore } from './showState'
+import { bindYouTubeAudio } from './youtube-audio'
 import { youtubeEmbed, youtubePermissions, youtubeTitle } from './youtube.mjs'
 
 const playerWidth = 960
@@ -40,20 +41,29 @@ function createSurface(parent: HTMLElement, id: string) {
   let width = 0
   let height = 0
   let mounted = false
+  let releaseAudio: (() => void) | undefined
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined
 
   function toggle(visible: boolean) {
     if (fallbackTimer !== undefined) { clearTimeout(fallbackTimer); fallbackTimer = undefined }
     if (visible === mounted) return
     mounted = visible
-    if (!visible) { element.replaceChildren(); return }
+    if (!visible) {
+      releaseAudio?.()
+      releaseAudio = undefined
+      element.replaceChildren()
+      return
+    }
     const frame = document.createElement('iframe')
     frame.title = youtubeTitle
     frame.allow = 'autoplay; ' + youtubePermissions
     frame.referrerPolicy = 'strict-origin-when-cross-origin'
     frame.allowFullscreen = true
-    frame.src = youtubeEmbed(id) + '?autoplay=1&mute=1&playsinline=1'
+    const url = new URL(youtubeEmbed(id))
+    url.search = new URLSearchParams({ autoplay: '1', mute: '1', playsinline: '1', enablejsapi: '1', origin: location.origin }).toString()
+    frame.src = url.href
     element.appendChild(frame)
+    releaseAudio = bindYouTubeAudio(frame)
   }
 
   function onFrame(camera: Parameters<CSS3DRenderer['render']>[1], nextWidth: number, nextHeight: number) {

@@ -63,7 +63,11 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
       {['reception','opening','entrance','category','nominees','suspense','intermission','closing'].includes(state.phase)
         && <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'repeat' })}>{state.phase === 'entrance' ? 'Repetir entrada' : 'Repetir cena'}</button>}
       <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'applause' })}>Aplauso coletivo</button>
-      {state.phase === 'closing' && <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>{official ? 'Encerrar cerimônia' : 'Sair do ensaio'}</button>}
+      {(!official || state.phase === 'closing') &&
+        <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>{official ? 'Encerrar cerimônia' : 'Sair do ensaio'}</button>}
+      {!official && officialAvailable && <button type="button" disabled={busy} onClick={() => action({ op: 'start', mode: 'official' })}>
+        Encerrar ensaio e iniciar cerimônia oficial
+      </button>}
       {['category','nominees','suspense','reveal','invitation','trophy','speech','return','intermission'].includes(state.phase) && <>
         <label htmlFor="award-skip">Saltar para categoria</label>
         <select id="award-skip" value={skip} onChange={event => setSkip(Number(event.target.value))}>
