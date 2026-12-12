@@ -76,13 +76,13 @@ function activePanorama(program, at) {
   return { look: cycle.current.look, at: cycle.startedAt }
 }
 
-function cueProgram(program, cue, at) {
+function cueProgram(program, cue, at, { automaticApplause = true } = {}) {
   const transition = fade(cue.transition, cue.transitionMs)
   const previousPanorama = activePanorama(program, at)
   const media = Object.fromEntries(channels.map(channel => [channel, {
     ...track(channel, cue.screen === 'youtube' ? null : cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
   }]))
-  if (cue.effect === 'applause' || cue.effect === 'confetti') media.sfx = track('sfx', 'applause', at, media.sfx)
+  if (automaticApplause && (cue.effect === 'applause' || cue.effect === 'confetti')) media.sfx = track('sfx', 'applause', at, media.sfx)
   return {
     ...program, ...light(program, cue.light, at, transition), lightCycle: null,
     scene: { id: cue.id, name: cue.name, startedAt: at, duration: cue.duration ?? null },
@@ -94,27 +94,18 @@ function cueProgram(program, cue, at) {
   }
 }
 
-const musicFor = { opening: 'ceremonyOpening', nominees: 'ceremonyNominees', suspense: 'ceremonySuspense',
-  reveal: 'ceremonyReveal', closing: 'ceremonyClosing' }
-
 function ceremonyProgram(program, state, at) {
   const phase = state.phase
   const base = cueMap.get(ceremonyCueIds[phase])
-  const music = musicFor[phase]
-  const tracks = music ? { music } : { ambience: 'ceremonyRoom' }
-  if (phase === 'opening') tracks.video = 'silent'
+  const tracks = phase === 'opening' ? { video: 'silent' } : {}
   const cues = {
     ...base, id: 'ceremony-' + phase, name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase], tracks, duration: undefined,
     panorama: cueLooks[base.id],
     camera: phase === 'trophy' || phase === 'speech' ? 'award' : phase === 'entrance' ? 'stage' : base.camera,
     effect: phase === 'reveal' ? 'confetti' : base.effect,
   }
-  const next = cueProgram(program, cues, at)
-  if (phase === 'reveal') {
-    next.effects = effect(next, 'gold', effectDurations.gold, at)
-    next.media.sfx = track('sfx', 'applause', at, program.media.sfx)
-  }
-  if (['opening', 'reveal', 'closing'].includes(phase)) next.media.music.loop = false
+  const next = cueProgram(program, cues, at, { automaticApplause: false })
+  if (phase === 'reveal') next.effects = effect(next, 'gold', effectDurations.gold, at)
   return next
 }
 

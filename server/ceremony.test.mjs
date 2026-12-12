@@ -55,6 +55,39 @@ test('runs all 15 finalist categories in order through manual TAKE, from recepti
   assert.equal(c.state(), null)
 })
 
+test('ceremony phase takes start silently and allow operator-selected audio', () => {
+  for (const mode of ['rehearsal', 'official']) {
+    const c = suite(0, awardCategories.map(() => [0]))
+    const program = () => c.show.audience().program
+    const noPresetAudio = () => {
+      for (const channel of ['music', 'sfx', 'ambience']) {
+        assert.equal(program().media[channel].asset, null, channel)
+        assert.equal(program().media[channel].playing, false, channel)
+      }
+      assert.equal(program().media.video.asset, c.state().phase === 'opening' ? 'silent' : null)
+    }
+    assert.equal(c.post('start', { mode }), null)
+    noPresetAudio()
+    const load = c.show.command(director, { action: 'media', op: 'load', channel: 'music', value: 'ceremonyOpening',
+      revision: c.show.desk().revision, id: randomUUID() })
+    assert.equal(load, null)
+    assert.equal(program().media.music.asset, 'ceremonyOpening')
+    assert.equal(program().media.music.playing, true)
+    for (const phase of ['opening', 'entrance', 'category', 'nominees', 'suspense', 'reveal', 'invitation', 'trophy',
+      'speech', 'return', 'intermission']) {
+      c.go()
+      assert.equal(c.state().phase, phase)
+      noPresetAudio()
+      if (phase === 'reveal') {
+        assert.deepEqual(program().effects.map(effect => effect.kind), ['confetti', 'gold'])
+        c.changeClock(3000)
+        assert.equal(c.post('applause'), null)
+        assert.equal(program().media.sfx.asset, 'applause')
+      }
+    }
+  }
+})
+
 test('presenter entrance issues two rehearsal slots and resumes the same lift after a pause', () => {
   const c = suite()
   assert.equal(c.post('start'), null)
