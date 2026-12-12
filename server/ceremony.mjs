@@ -36,7 +36,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
   function enter(state, phase, at, lookup) {
     let next = { ...state, phase, enteredAt: at, lift: null }
     if (phase === 'category') {
-      next = { ...next, category: state.phase === 'intermission' ? nextCategory(state) : 0,
+      next = { ...next, category: state.phase === 'intermission' ? nextCategory(state) : state.category,
         winner: null, card: 0, cardOrder: [], trophy: holder('stage', null, at), gesture: null }
     }
     if (phase === 'entrance') {
@@ -112,6 +112,17 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         if (state.phase === 'trophy' && state.winner?.invite === 'accepted' && state.trophy.status !== 'winner'
           && connected(lookup(state.winner.actorId))) return 'AWARD_PENDING'
         return enter(state, phase, at, lookup)
+      }
+      case 'phase': {
+        if (state.mode !== 'rehearsal' || !phases.includes(req.phase)) return 'BAD_CEREMONY'
+        const reset = { ...state, phase: req.phase, winner: null, trophy: holder('stage', null, at),
+          gesture: null, collective: null }
+        if (shown.has(req.phase) && req.phase !== 'reveal') {
+          const revealed = enter(reset, 'reveal', at, lookup)
+          if (typeof revealed === 'string') return revealed
+          return enter({ ...revealed.state, collective: null }, req.phase, at, lookup)
+        }
+        return enter(reset, req.phase, at, lookup)
       }
       case 'repeat':
         if (state.phase === 'entrance') return enter(state, 'entrance', at, lookup)

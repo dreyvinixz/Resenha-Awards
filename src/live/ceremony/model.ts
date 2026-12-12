@@ -20,6 +20,7 @@ export type CeremonyCommand =
  | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' }
  | { op: 'entry'; enabled: boolean }
  | { op: 'skip'; category: number }
+ | { op: 'phase'; phase: Phase }
  | { op: 'cast'; category: number; nominee: number; actorId: string | null }
  | { op: 'presenter'; slot: number; actorId: string | null }
  | { op: 'cards'; card: number; ms: number; order?: number[] }
