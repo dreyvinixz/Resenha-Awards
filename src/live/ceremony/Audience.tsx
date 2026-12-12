@@ -10,8 +10,9 @@ export function CeremonyAudience() {
   const invitation = state.winner?.actorId === self ? state.winner?.invite : null
   const presenter = self === null ? -1 : state.presenters.indexOf(self)
   const title = awardCategories[state.category]?.name
-  return <section className="live-ceremony" data-phase={state.phase} data-trophy={state.trophy.status} aria-label="Ensaio da cerimônia">
-    <strong>Ensaio {state.pausedAt ? '· pausado' : ''}</strong>
+  const label = state.mode === 'official' ? 'Cerimônia oficial' : 'Ensaio da cerimônia'
+  return <section className="live-ceremony" data-phase={state.phase} data-trophy={state.trophy.status} aria-label={label}>
+    <strong>{label} {state.pausedAt ? '· pausa' : ''}</strong>
     {state.phase !== 'reception' && title && <span>{title}</span>}
     {presenter >= 0 && state.entry && state.phase === 'entrance' && <p>Vá até a marca {presenter === 0 ? 'A' : 'B'} do palco.</p>}
     {invitation === 'offered' && <><p>Você foi convidado a subir ao palco.</p><div>

@@ -5,6 +5,8 @@ import test from 'node:test'
 import { ceremonyMotion, newAnimation } from './live-characters.mjs'
 import { createShowControl } from './show-control.mjs'
 import { stageAccess } from './ceremony.mjs'
+import { createBallotStore } from '../storage.js'
+import { finalCategories } from '../src/finalBallot.js'
 import { awardCategories, awardMarks } from '../src/live/ceremony/catalog.mjs'
 import { canTraverse, createSeats } from '../src/live/multiplayer/rules.mjs'
 import { discordCookie, eventually, startServer, testDirector, testParticipant, testPresenter, trackedClient } from '../scripts/live/harness.mjs'
@@ -12,14 +14,14 @@ import { discordCookie, eventually, startServer, testDirector, testParticipant, 
 const director = { role: 'Director', key: 'director', name: 'Direção' }
 const mark = m => [m.x, m.y, m.z]
 const position = (id, role, location) => ({ id, role, name: id, socket: id, position: mark(location), seatId: null, moving: false })
-function suite(lead = 0) {
+function suite(lead = 0, officialResults = null) {
   let now = 1_300_000
   const host = position('host', 'Presenter', awardMarks.host)
   const winner = position('winner', 'Participant', awardMarks.winner)
   const presenter2 = position('second', 'Presenter', awardMarks.host)
   const identities = new Map([host, winner, presenter2].map(actor => [actor.id, actor]))
   const scheduled = []
-  const show = createShowControl({ lead, clock: () => now, actorById: id => identities.get(id),
+  const show = createShowControl({ lead, officialResults, clock: () => now, actorById: id => identities.get(id),
     onProgram: () => {}, onScheduled: value => scheduled.push(value), onDesk: () => {} })
   const post = (op, data = {}, who = director) => show.command(who,
     { action: 'ceremony', op, revision: show.desk().revision, id: randomUUID(), ...data })
@@ -139,8 +141,32 @@ test('supports offline winners, skipping a category, and nonhuman awards without
   assert.equal(c.state().winner.invite, 'none')
 })
 
-test('Socket.IO hides the scheduled winner, restores Program on reconnect and keeps ceremony after Director leaves', async t => {
-  const { base, close } = await startServer()
+test('official ties require a private decision among leaders, and an empty category cannot reveal', () => {
+  assert.equal(suite().post('start', { mode: 'official' }), 'NO_OFFICIAL_RESULT')
+  const c = suite(0, [[1, 2], []])
+  assert.equal(c.post('start', { mode: 'official' }, c.winner), 'FORBIDDEN')
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  for (let i = 0; i < 5; i++) c.go()
+  assert.equal(c.state().phase, 'suspense')
+  assert.equal(c.post('advance'), 'TIE_UNRESOLVED')
+  assert.equal(c.post('cast', { category: 0, nominee: 0, actorId: null }), 'BAD_CAST')
+  assert.equal(c.post('cast', { category: 0, nominee: 2, actorId: null }), null)
+  assert.equal(c.state().winner, null)
+  c.go()
+  assert.equal(c.state().winner.nominee, 2)
+  assert.equal(c.post('skip', { category: 1 }), null)
+  c.go(); c.go()
+  assert.equal(c.post('advance'), 'NO_OFFICIAL_RESULT')
+})
+
+test('Socket.IO reveals a seeded official ballot only after TAKE and restores Program on reconnect', async t => {
+  const { base, close } = await startServer({ RESENHA_VOTING_CLOSED: 'true' }, async dataDir => {
+    const store = await createBallotStore({ dataDir })
+    try {
+      const choices = Object.fromEntries(finalCategories.map(({ name, options }) => [name, options[1]]))
+      await store.save({ id: 'fixture', voterHash: 'fixture', selections: JSON.stringify(choices), updatedAt: new Date().toISOString() })
+    } finally { await store.close() }
+  })
   t.after(close)
   const directorSocket = trackedClient(base, discordCookie(testDirector), { auth: { mode: 'control' } }).client
   const audience = trackedClient(base, discordCookie(testParticipant))
@@ -161,11 +187,15 @@ test('Socket.IO hides the scheduled winner, restores Program on reconnect and ke
     await eventually(() => !desk.pending, 'program stayed pending')
     await wait(100)
   }
-  await post('start')
+  assert.equal((await fetch(base + '/api/votacao', { method: 'POST' })).status, 423)
+  assert.equal(desk.officialAvailable, true)
+  await post('start', { mode: 'official' })
   await post('presenter', { slot: 0, actorId: h.self })
   for (let i = 0; i < 3; i++) await post('advance')
   await post('cast', { category: 0, nominee: 1, actorId: a.self })
   assert.equal(audience.read.presentation.ceremony?.winner, null)
+  assert.deepEqual(desk.ceremony.eligible, [1])
+  assert.equal('eligible' in audience.read.presentation.ceremony, false)
   await post('advance')
   await post('advance')
   const leaked = []
@@ -175,6 +205,7 @@ test('Socket.IO hides the scheduled winner, restores Program on reconnect and ke
   await eventually(() => audience.read.presentation.ceremony.phase === 'reveal', 'audience never received reveal')
   assert.equal(leaked.length, 0)
   assert.ok(audience.read.presentation.ceremony.winner.revealAt >= start + 400)
+  assert.equal(audience.read.presentation.ceremony.winner.nominee, 1)
   directorSocket.disconnect()
   audience.client.io.engine.close()
   await eventually(() => presenter.read.roster.people.some(person => person.id === a.self && !person.connected), 'transport stayed open')

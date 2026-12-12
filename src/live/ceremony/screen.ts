@@ -103,7 +103,7 @@ export class CeremonyArt {
     ctx.fillStyle = category.accent
     ctx.textAlign = 'left'
     ctx.font = '600 16px system-ui'
-    ctx.fillText('RESENHA AWARDS 2026   /   ENSAIO', 51, 58)
+    ctx.fillText(state.mode === 'official' ? 'RESENHA AWARDS 2026   /   OFICIAL' : 'RESENHA AWARDS 2026   /   ENSAIO', 51, 58)
     ctx.textAlign = 'right'
     ctx.fillText(String(state.category + 1).padStart(2, '0') + ' / ' + awardCategories.length, 975, 58)
     ctx.textAlign = 'left'
@@ -120,7 +120,8 @@ export class CeremonyArt {
       ctx.strokeRect(53, 80, 329, 252)
       ctx.fillStyle = category.accent
       ctx.font = '600 20px system-ui'
-      ctx.fillText(state.winner ? phaseLabels[state.phase] : ('FINALISTA ' + (nominee.entry + 1) + ' / ' + category.nominees.length), 415, 122)
+      const phaseTitle = state.mode === 'official' && state.phase === 'reveal' ? 'Revelação oficial' : phaseLabels[state.phase]
+      ctx.fillText(state.winner ? phaseTitle : ('FINALISTA ' + (nominee.entry + 1) + ' / ' + category.nominees.length), 415, 122)
       ctx.fillStyle = '#fff1d4'
       fit(ctx, nominee.name, 540, 58)
       ctx.fillText(nominee.name, 415, 198, 540)
@@ -129,7 +130,8 @@ export class CeremonyArt {
       if (state.winner) {
         ctx.fillStyle = category.accent
         ctx.font = '500 17px system-ui'
-        ctx.fillText(state.phase === 'speech' ? 'Obrigado por fazer parte da resenha' : 'Vencedor fictício do ensaio', 415, 288)
+        ctx.fillText(state.phase === 'speech' ? 'Obrigado por fazer parte da resenha'
+          : state.mode === 'official' ? 'Resultado da votação final' : 'Vencedor fictício do ensaio', 415, 288)
       }
       ctx.restore()
     } else {

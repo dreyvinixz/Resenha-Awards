@@ -32,6 +32,7 @@ export interface DeskState {
   requests: { id: string; presenter: string; name: string; at: number }[]
   audit: { id: string; at: number; actor: string; action: string; result: string }[]
   program: Program; pending: Program | null
+  officialAvailable: boolean
   ceremony: CeremonyPreview | null
 }
 export type DeskAction =

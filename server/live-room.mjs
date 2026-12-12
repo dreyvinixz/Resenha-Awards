@@ -37,7 +37,7 @@ const q = value => Math.round(value * 1000)
 const reply = (ack, code) => { if (typeof ack === 'function') ack(code ? { ok: false, code } : { ok: true }) }
 
 /** Attaches the room transport to the application's existing HTTP server. */
-export function attachLiveRoom(http, { session, host, env = process.env }) {
+export function attachLiveRoom(http, { session, host, env = process.env, officialResults = null }) {
   const capacity = integer(env.RESENHA_LIVE_CAPACITY, 32, 1, 128)
   const hz = integer(env.RESENHA_LIVE_HZ, 20, 5, 40)
   const graceMs = integer(env.RESENHA_LIVE_GRACE_MS, defaultGraceMs, 500, 60000)
@@ -65,6 +65,7 @@ export function attachLiveRoom(http, { session, host, env = process.env }) {
   })
 
   const show = createShowControl({
+    officialResults,
     startupYouTubeId: env.RESENHA_LIVE_STARTUP_YOUTUBE_ID,
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {

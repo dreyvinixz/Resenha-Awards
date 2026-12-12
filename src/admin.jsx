@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { finalCategories } from './finalBallot.js';
+import { tallyFinalBallots } from './finalTally.js';
 import '../styles.css';
 
 function VotingCodes({ token }) {
@@ -60,20 +60,13 @@ function VotingCodes({ token }) {
 function FinalTally({ ballots }) {
   return <>
     <h2 className="admin-section-title">APURAÇÃO DA VOTAÇÃO FINAL</h2>
-    {finalCategories.map(({name, options}) => {
-      const counts = new Map(options.map(option => [option, 0]));
-      for (const {choices} of ballots) {
-        const choice = choices[name];
-        if (counts.has(choice)) counts.set(choice, counts.get(choice) + 1);
-      }
-      const ranked = [...counts].sort((a, b) => b[1] - a[1]);
-      return <details className="admin-ballot" key={name}>
+    {tallyFinalBallots(ballots).map(({name, ranking}) =>
+      <details className="admin-ballot" key={name}>
         <summary>{name}</summary>
-        <dl className="review-list final-tally">{ranked.map(([option, votes]) =>
+        <dl className="review-list final-tally">{ranking.map(([option, votes]) =>
           <div className="review-row" key={option}><dt>{option}</dt><dd>{votes} {votes === 1 ? 'voto' : 'votos'}</dd></div>
         )}</dl>
-      </details>;
-    })}
+      </details>)}
   </>;
 }
 
