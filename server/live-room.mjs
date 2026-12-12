@@ -6,7 +6,7 @@ import { ceremonyMotion, characterAccess, newAnimation, react, speak, updateAnim
 import { clips, isCharacter, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
-import { createSeats, jumpDuration, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
+import { createSeats, hasBackgroundSpectator, jumpDuration, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
 const channel = 'auditorium'
 const controlChannel = 'show-control'
@@ -332,7 +332,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         if (isJumping(p, now)) return reply(ack, 'BUSY')
         const seat = seatById.get(request.id)
         if (!seat) return reply(ack, 'BAD_SEAT')
-        if (p.seatId || seat.occupant) return reply(ack, 'OCCUPIED')
+        if (p.seatId || seat.occupant || hasBackgroundSpectator(seat.id)) return reply(ack, 'OCCUPIED')
         const [x, y, z] = p.position
         if (Math.abs(y - seat.position[1]) > 0.3 || Math.hypot(x - seat.position[0], z - seat.position[2]) > seatReach) return reply(ack, 'TOO_FAR')
         seat.occupant = p.id

@@ -50,7 +50,7 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
           <path d="M4 6h16M4 12h16M4 18h16" />
         </svg>
-        <span className="live-toggle-desktop">Direção</span><span className="live-toggle-mobile">Menu</span>
+        Menu
       </button>
     </header>
     <div className="live-options" id="live-options" data-open={open}>

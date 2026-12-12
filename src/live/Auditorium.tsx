@@ -4,6 +4,7 @@ import { BoxGeometry, MeshStandardMaterial } from 'three'
 import { room } from './configuration'
 import type { LightingAccents } from './lighting/LightingController'
 import { Batch, series, type Placement } from './geometry'
+import { Galleries } from './Galleries'
 
 const aisleLights: Placement[] = series(24).flatMap(index =>
   [-8.45, -0.98, 0.98, 8.45].map(x => ({ position: [x, 0.014, -2.9 + index * 0.76] })))
@@ -58,11 +59,6 @@ export function Auditorium({ lighting }: { lighting: LightingAccents }) {
     {series(7).map(index => <RoundedBox key={index} args={[27.5, 0.3, 0.45]} radius={0.09} smoothness={2} position={[0, 9.22, -14 + index * 4.48]}>
       <meshStandardMaterial color="#232839" metalness={0.72} roughness={0.42} />
     </RoundedBox>)}
-    <group position={[0, 4.3, 15.79]}>
-      <mesh><boxGeometry args={[10, 2, 0.11]} /><meshStandardMaterial color="#171e30" metalness={0.45} /></mesh>
-      {[-1, 1].map(side => <mesh key={side} position={[side * 2.5, 0, -0.075]}>
-        <boxGeometry args={[3.5, 0.025, 0.04]} /><meshBasicMaterial color="#b18959" />
-      </mesh>)}
-    </group>
+    <Galleries />
   </group>
 }

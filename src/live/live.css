@@ -20,8 +20,25 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-toggle, .live-scene-message button { cursor: pointer; color: #f6edfa; border: 1px solid #aeb3df52; padding: 8px 12px; background: #111223dd; border-radius: 5px; font-size: 12px }
 .live-toggle { display: inline-flex; align-items: center; gap: 6px }
 .live-toggle svg { color: #e8b37e }
-.live-options { display: contents }
-.live-toggle-mobile, .live-camera-short { display: none }
+.live-header { z-index: 8 }
+.live-camera-short { display: none }
+.live-options { display: none }
+.live-options[data-open="true"] {
+  display: grid; gap: 10px; position: absolute; z-index: 7; top: clamp(56px, calc(2.5vw + 40px), 78px);
+  right: max(12px, env(safe-area-inset-right)); width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain;
+  padding: 12px; border: 1px solid #676582; border-radius: 8px; background: #101121f5;
+}
+.live-options .live-controls, .live-options .live-connection, .live-options .live-character, .live-options .live-youtube-toggle {
+  position: static; width: auto; max-width: none; max-height: none; margin: 0;
+}
+.live-options .live-character { justify-items: stretch }
+.live-options .live-character section { grid-row: auto }
+.live-options .live-youtube-toggle { justify-content: start }
+.live-options .live-youtube-toggle button, .live-options .live-youtube-toggle a {
+  font-size: 12px; display: inline-grid; align-items: center; min-height: 38px;
+}
+.live-options .live-controls { box-shadow: none; border: none; padding: 0; background: transparent }
 .live-toggle:hover, .live-hud button:hover { border-color: #cca679 }
 .live-controls { position: absolute; right: clamp(14px, 2.5vw, 36px); top: clamp(58px, 8vw, 78px); width: min(260px, calc(100vw - 28px)); max-height: calc(100% - 150px); overflow: auto; padding: 16px; border: 1px solid #535671; border-radius: 7px; background: #101121f3; box-shadow: 0 15px 48px #0007; }
 .live-controls h1 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #f6dfc4 }
@@ -49,7 +66,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-ceremony div { display: flex; gap: 6px }
 .live-ceremony button { padding: 5px 8px; border: 1px solid #b3a094; border-radius: 4px; background: #25263b; color: #fff4db; cursor: pointer }
 .live-benchmark { position: absolute; left: 17px; top: 70px; padding: 6px 8px; border-radius: 5px; background: #101124e0; color: #e6d9ed; font-size: 12px }
-.live-hud { position: absolute; left: 0; bottom: 0; right: 0; padding: 42px 12px 16px; background: linear-gradient(transparent, #050610d6 82%); text-align: center; pointer-events: none }
+.live-hud { position: absolute; left: 0; bottom: 0; right: 0; padding: 10px 12px 12px; text-align: center; pointer-events: none }
 .live-hud nav { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 5px; pointer-events: auto; vertical-align: middle }
 .live-hud button { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; padding: 6px 10px; border: 1px solid #888bad64; border-radius: 4px; background: #0f1121db; color: #ddd9ea; font-size: 12px }
 .live-hud .live-audio-unlock { margin-left: 4px; pointer-events: auto; vertical-align: middle }
@@ -131,24 +148,11 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (any-pointer: coarse) and (max-width: 1024px) {
   .live-header { z-index: 8; padding: 8px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); align-items: center }
   .live-brand { font-size: 11px; gap: 6px; letter-spacing: .1em }
-  .live-brand small, .live-toggle-desktop, .live-camera-label { display: none }
-  .live-toggle-mobile, .live-camera-short { display: inline }
+  .live-brand small, .live-camera-label { display: none }
+  .live-camera-short { display: inline }
   .live-toggle { min-height: 44px; padding: 0 9px; background: #101121a8 }
   .live-toggle svg { width: 16px; height: 16px }
-  .live-options { display: none }
-  .live-options[data-open="true"] {
-    display: grid; gap: 10px; position: absolute; z-index: 7; top: 56px; right: max(12px, env(safe-area-inset-right));
-    width: min(320px, calc(100% - 24px)); max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain;
-    padding: 10px; border: 1px solid #676582; border-radius: 8px; background: #101121f5;
-  }
-  .live-options .live-controls, .live-options .live-connection, .live-options .live-character, .live-options .live-youtube-toggle {
-    position: static; width: auto; max-width: none; max-height: none; margin: 0;
-  }
-  .live-options .live-character { justify-items: stretch }
-  .live-options .live-character section { grid-row: auto }
-  .live-options .live-youtube-toggle { justify-content: start }
-  .live-options .live-youtube-toggle button, .live-options .live-youtube-toggle a { font-size: 12px; display: inline-grid; align-items: center; min-height: 38px }
-  .live-options .live-controls { box-shadow: none; border: none; padding: 0; background: transparent }
+  .live-options[data-open="true"] { top: 56px }
   .live-hud { padding: 0 8px max(5px, env(safe-area-inset-bottom)); background: none; z-index: 2 }
   .live-hud button { min-width: 44px; min-height: 44px; justify-content: center; padding: 4px 8px }
   .live-hud .live-audio-unlock { min-height: 44px }

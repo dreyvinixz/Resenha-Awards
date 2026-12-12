@@ -182,6 +182,7 @@ function Desk() {
   const [officialShot, setOfficialShot] = useState<Shot>('stage')
   const [cameraTransition, setCameraTransition] = useState(900)
   const [prepared, setPrepared] = useState<string | null>(null)
+  const [editQueue, setEditQueue] = useState(false)
   const [liveLink, setLiveLink] = useState('')
   const [livePreview, setLivePreview] = useState(false)
   const liveId = parseYouTubeId(liveLink)
@@ -315,27 +316,27 @@ function Desk() {
     </header>
     <div className="desk-layout">
       <aside className="desk-queue">
-        <div className="desk-heading"><h2>{rehearsal ? 'Fases da cerimônia' : 'Fila de cenas'}</h2>{!rehearsal && <label className="desk-inline">
+        <div className="desk-heading"><h2>{rehearsal ? 'Fases da cerimônia' : 'Fila de cenas'}</h2>
+          {!rehearsal && <button type="button" aria-pressed={editQueue} onClick={() => setEditQueue(value => !value)}>Editar fila</button>}
+        </div>
+        {!rehearsal && editQueue && <label className="desk-inline">
           <input type="checkbox" checked={Boolean(desk?.auto)} disabled={busy} onChange={event => void send({ action: 'auto', enabled: event.target.checked })} />
-          Sequencial
-        </label>}</div>
+          Execução sequencial
+        </label>}
         {rehearsal ? <ol>{phases.map(phase => <li key={phase} data-on-air={rehearsal.phase === phase}><span>{phaseTitle(phase)}</span></li>)}</ol> : <ol>
           {(desk?.queue ?? showCues.map(item => item.id)).map((id, index, list) => <li key={id}
             className={id === selection ? 'desk-selected' : ''} data-on-air={program?.scene.id === id}>
             <button type="button" className="desk-cue" aria-pressed={id === selection} onClick={() => choose(id)}>
               <span>{cueMap.get(id)?.name}</span>
             </button>
-            <button type="button" aria-label={'Subir ' + cueMap.get(id)?.name} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
-            <button type="button" aria-label={'Descer ' + cueMap.get(id)?.name} disabled={busy || index === list.length - 1} onClick={() => reorder(index, 1)}>↓</button>
+            {editQueue && <>
+              <button type="button" aria-label={'Subir ' + cueMap.get(id)?.name} disabled={busy || index === 0} onClick={() => reorder(index, -1)}>↑</button>
+              <button type="button" aria-label={'Descer ' + cueMap.get(id)?.name} disabled={busy || index === list.length - 1} onClick={() => reorder(index, 1)}>↓</button>
+            </>}
           </li>)}
         </ol>}
-        <div className="desk-take">
-          <button type="button" title="Preparar a próxima cena no Preview" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(upcoming ?? null); else advance(selection) }}>NEXT</button>
-          <button type="button" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>TAKE</button>
-          <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
-        </div>
-        <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : prepared && prepared === upcoming ? 'Próxima fase preparada' : '')}</p>
-        <h2>Solicitações do palco</h2>
+        <details className="desk-requests" open={desk?.requests.length ? true : undefined}>
+        <summary>Solicitações do palco {desk?.requests.length ? `(${desk.requests.length})` : ''}</summary>
         {desk?.requests.length ? desk.requests.map(request => <div className="desk-request" key={request.id}>
           <strong>{request.name}</strong><span> solicita avanço</span>
           <div className="desk-group">
@@ -343,11 +344,12 @@ function Desk() {
             <button type="button" disabled={busy} onClick={() => void send({ action: 'dismiss', requestId: request.id })}>Dispensar</button>
           </div>
         </div>) : <p>Nenhuma solicitação</p>}
+        </details>
       </aside>
       <section className="desk-main">
         <div className="desk-monitors">
           <section className="desk-monitor desk-preview">
-            <header><b>PREVIEW</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseTitle(upcoming) : 'Fim da cerimônia') : cue.name}</h2></header>
+            <header><b>PRÉVIA</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseTitle(upcoming) : 'Fim da cerimônia') : cue.name}</h2></header>
             {livePreview && liveId ? <YouTubePlayer id={liveId} />
               : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
               : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
@@ -356,14 +358,26 @@ function Desk() {
               {rehearsal && previewCategory !== undefined ? ' · ' + awardCategories[previewCategory].name : ''}</p>
           </section>
           <section className="desk-monitor desk-program" data-revision={program?.version} data-cue={program?.scene.id}>
-            <header><b>PROGRAM</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
+            <header><b>NO AR</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
             {program?.youtubeId ? <YouTubePlayer id={program.youtubeId} />
               : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy} ceremony={rehearsal} /> : <div className="desk-feed" />}
             <p>{program ? `${lightingPresets[program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>
-        <section className="desk-card" aria-label="YouTube ao vivo">
-          <h2>YouTube ao vivo</h2>
+        <section className="desk-take" aria-label="Operação da transmissão">
+          <button type="button" aria-label="NEXT" title="Preparar a próxima cena na prévia" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(upcoming ?? null); else advance(selection) }}>Próxima cena</button>
+          <button type="button" aria-label="TAKE" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>Transmitir · TAKE</button>
+          <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
+          {(message || pending || prepared && prepared === upcoming) && <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : 'Próxima fase preparada')}</p>}
+        </section>
+        <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
+          send={request => send({ action: 'ceremony', ...request })} />
+        {!rehearsal && <details className="desk-card desk-disclosure">
+          <summary>Ajustar cena da prévia</summary>
+          <Fields key={selection} value={draft} update={setDraft} />
+        </details>}
+        <details className="desk-card desk-disclosure">
+          <summary>YouTube ao vivo</summary>
           <div className="desk-group">
             <label>Link da transmissão<input type="url" value={liveLink} maxLength={250}
               onChange={event => { setLiveLink(event.target.value); setLivePreview(false) }} /></label>
@@ -374,15 +388,9 @@ function Desk() {
             {program?.youtubeId && <button type="button" disabled={busy}
               onClick={() => void send({ action: 'youtube', youtubeId: null })}>Retirar do ar</button>}
           </div>
-        </section>
-        <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
-          send={request => send({ action: 'ceremony', ...request })} />
-        {!rehearsal && <section className="desk-card">
-          <h2>Preparar Preview</h2>
-          <Fields key={selection} value={draft} update={setDraft} />
-        </section>}
-        <section className="desk-card">
-          <h2>Câmera e efeitos ao vivo</h2>
+        </details>
+        <details className="desk-card desk-disclosure">
+          <summary>Câmera e efeitos ao vivo</summary>
           <div className="desk-group">
             <label>Plano oficial
               <select value={officialShot} onChange={event => setOfficialShot(event.target.value as Shot)}>
@@ -400,20 +408,20 @@ function Desk() {
             </label>
             <button type="button" disabled={busy} onClick={() => void send({ action: 'effect', kind: fx, duration: effectDurations[fx] })}>Disparar efeito</button>
           </div>
-        </section>
-        <section className="desk-card">
-          <h2>Mídia e áudio ao vivo</h2>
+        </details>
+        <details className="desk-card desk-disclosure">
+          <summary>Mídia e áudio ao vivo</summary>
           <div className="desk-mixer">{program && channels.map(channel =>
             <MixerRow key={channel} channel={channel} track={program.media[channel]} send={send} busy={busy} now={now} />)}</div>
-        </section>
-        <section className="desk-card">
-          <h2>Registro de operações</h2>
+        </details>
+        <details className="desk-card desk-disclosure">
+          <summary>Registro de operações</summary>
           <ol className="desk-log">
             {[...(desk?.audit ?? [])].reverse().map(item => <li key={item.id}>
               <time>{timeLabel(item.at)}</time><span>{item.actor}</span><span>{item.action}</span><b data-ok={item.result === 'OK'}>{item.result}</b>
             </li>)}
           </ol>
-        </section>
+        </details>
       </section>
     </div>
   </main>

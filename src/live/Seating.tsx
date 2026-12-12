@@ -4,6 +4,9 @@ import { BoxGeometry, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Vec3 } from './configuration'
 import { Batch } from './geometry'
+import { BackgroundSpectators, gallerySeats } from './Galleries'
+import { hasBackgroundSpectator } from './multiplayer/rules.mjs'
+import { benchmarkCount, demoPresenters } from './characters/benchmark'
 import { liveStore } from './state'
 
 const backrestPitch = -Math.PI / 180
@@ -21,7 +24,8 @@ const chairParts = [
 export function Seating() {
   const seats = useStore(liveStore, state => state.seats)
   const available = useStore(liveStore, state => state.nearby)
-  const layout = useMemo(() => seats.map(({ position, yaw }) => ({ position, yaw })), [seats])
+  const layout = useMemo(() => [...seats, ...gallerySeats], [seats])
+  const spectators = useMemo(() => [...seats.filter(seat => hasBackgroundSpectator(seat.id)), ...gallerySeats], [seats])
   const kit = useMemo(() => ({
     parts: chairParts.map(part => ({
       ...part,
@@ -48,6 +52,7 @@ export function Seating() {
   })
 
   return <group>
+    {!benchmarkCount && !demoPresenters && <BackgroundSpectators seats={spectators} />}
     {kit.parts.map(part => <Batch key={part.name} geometry={part.geometry} material={part.material}
       placements={chairPositions(part.offset, part.angle)} receiveShadow castShadow={part.name === 'shell'} />)}
     <Batch geometry={kit.base} material={kit.alloy} placements={chairPositions([0, 0.19, 0.06])} />
