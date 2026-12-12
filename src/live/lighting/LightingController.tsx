@@ -9,6 +9,7 @@ import { Stage } from '../Stage'
 import { liveStore } from '../state'
 import { roomTime } from '../multiplayer/connection'
 import { effectWeight } from '../show/effects'
+import { cyclePhaseMs, sampleStageCycle } from '../show/stage-cycle.mjs'
 import { showStore } from '../show/showState'
 import { damp, silentBands, type AudioBands } from './AudioAnalysis'
 import { lightingAudio } from './AudioAnalyzer'
@@ -62,7 +63,7 @@ function paintLook(out: LightingFrame, moment: LightingMoment, phase: number, mo
   out.audience = look.audience * intensity
   out.key = look.key * strength * (1 + bass)
   out.side = look.side * strength * (1 + music.mid * 0.12)
-  out.atmosphere = Math.min(0.31, look.beam * strength * atmosphere * (0.16 + music.energy * 0.06))
+  out.atmosphere = Math.min(0.31, look.beam * strength * atmosphere * (0.21 + music.energy * 0.06))
   out.pool = Math.min(0.20, look.beam * strength * atmosphere * 0.105)
   out.lens = Math.min(1.42, look.beam * strength * (1 + music.treble * 0.12))
   out.width = look.width * mix(0.52, 1, expansion)
@@ -232,31 +233,43 @@ export function LightingController() {
     r.intensity = damp(r.intensity, settings.intensity, 6, dt)
     r.atmosphere = damp(r.atmosphere, settings.atmosphere, 5, dt)
     r.sensitivity = damp(r.sensitivity, settings.sensitivity, 6, dt)
-    const phase = lightingMotionTime(lighting, now)
+    const program = showStore.getState().program
+    const cycleTime = Math.max(program?.lightCycle?.at ?? 0, program?.ceremony?.pausedAt ?? now)
+    const cycle = program?.lightCycle ? sampleStageCycle(program.lightCycle.at, cycleTime) : null
+    const phase = lightingMotionTime(lighting, cycle ? cycleTime : now)
     const bands = lightingAudio.sample(performance.now())
     const signal = settings.reactive ? bands : silentBands
     for (const key of audioKeys) r.audio[key] = damp(r.audio[key], signal[key], 5.5, dt)
     const evaluate = (shot: LightingCue, frame: LightingFrame) => {
-      const moment = sampleLightingCue(shot, now, r.moment)
+      const moment = sampleLightingCue(shot, cycle ? cycleTime : now, r.moment)
       paintLook(frame, moment, phase, r.movement, r.intensity, r.atmosphere, r.sensitivity, r.audio)
-      if (moment.returnBlend > 0) {
+      if (!cycle && moment.returnBlend > 0) {
         const amount = moment.returnBlend
         sampleLightingCue({ preset: 'presentation', startedAt: shot.startedAt }, now, moment)
         paintLook(r.backToPresentation, moment, phase, r.movement, r.intensity, r.atmosphere, r.sensitivity, r.audio)
         mixFrame(frame, frame, r.backToPresentation, amount)
       }
     }
-    const program = showStore.getState().program
-    const duration = program?.lightTransition.ms ?? 1850
-    const cross = duration ? cueBlend((now - cue.startedAt) * 1850 / duration) : 1
-    evaluate(cue, r.target)
-    if (r.cue !== cue) {
-      if (r.cue) mixFrame(r.origin, r.current, r.current, 1)
-      else if (previous && cross < 1) evaluate(previous, r.origin)
-      else mixFrame(r.origin, r.target, r.target, 1)
-      r.cue = cue
+    if (cycle?.previous) {
+      evaluate({ preset: cycle.current.preset, startedAt: cycle.startedAt }, r.target)
+      if (cycle.blend < 1) {
+        evaluate({ preset: cycle.previous.preset, startedAt: cycle.startedAt - cyclePhaseMs }, r.origin)
+        mixFrame(r.current, r.origin, r.target, cycle.blend)
+      } else mixFrame(r.current, r.target, r.target, 1)
+    } else {
+      const duration = program?.lightTransition.ms ?? 1850
+      const startedAt = cycle?.startedAt ?? cue.startedAt
+      const elapsed = (cycle ? cycleTime : now) - startedAt
+      const cross = duration ? cueBlend(elapsed * 1850 / duration) : 1
+      evaluate(cycle ? { preset: cue.preset, startedAt } : cue, r.target)
+      if (r.cue !== cue) {
+        if (r.cue) mixFrame(r.origin, r.current, r.current, 1)
+        else if (previous && cross < 1) evaluate(previous, r.origin)
+        else mixFrame(r.origin, r.target, r.target, 1)
+      }
+      mixFrame(r.current, r.origin, r.target, cross)
     }
-    mixFrame(r.current, r.origin, r.target, cross)
+    r.cue = cue
     const frame = r.current
     const dark = effectWeight(program, 'blackout', now)
     const gold = effectWeight(program, 'gold', now)

@@ -6,6 +6,7 @@ import { roomTime } from './multiplayer/connection'
 import { effectWeight } from './show/effects'
 import { showStore } from './show/showState'
 import { paintPanorama } from './show/panorama-art'
+import { cycleFadeMs, cyclePhaseMs, sampleStageCycle } from './show/stage-cycle.mjs'
 
 function surface(width: number, height: number) {
   const canvas = document.createElement('canvas')
@@ -41,9 +42,15 @@ export function StagePanorama({ children }: { children: ReactNode }) {
   useEffect(() => () => media.texture.dispose(), [media])
   useFrame(({ gl }) => {
     const program = showStore.getState().program
-    const cue = program?.panorama
+    const base = program?.panorama
     const now = roomTime()
-    const at = program?.ceremony?.pausedAt ?? now
+    const at = Math.max(program?.lightCycle?.at ?? 0, program?.ceremony?.pausedAt ?? now)
+    const cycle = program?.lightCycle ? sampleStageCycle(program.lightCycle.at, at) : null
+    const cue = cycle ? {
+      look: cycle.current.look, at: cycle.startedAt,
+      previous: cycle.previous ? { look: cycle.previous.look, at: cycle.startedAt - cyclePhaseMs } : base,
+      transition: { ms: cycle.previous ? cycleFadeMs : (program?.lightTransition.ms ?? 0) },
+    } : base
     const { lighting, quality } = liveStore.getState().show
     const motion = lighting.settings.motion
     const freeze = motion === 'reduced' || (motion === 'system' && reduced.current.matches)
@@ -53,7 +60,7 @@ export function StagePanorama({ children }: { children: ReactNode }) {
     const look = cue?.look ?? 'bronze'
     const key = look + ':' + (cue?.at ?? 0)
     const frame = Math.floor(time * (quality === 'low' ? 12 : 20))
-    const fade = (1 - blend) ** 2
+    const fade = cycle?.previous ? 1 - cycle.blend : cycle ? 1 - blend * blend * (3 - 2 * blend) : (1 - blend) ** 2
     const copy = cue?.previous
     media.uniforms.outputLevel.value = (lighting.cue.preset === 'blackout' ? .14 : 1) * (1 - .92 * effectWeight(program, 'blackout', now))
     media.uniforms.artMix.value = program?.youtubeId ? .3

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { io } from 'socket.io-client'
+import { cycleFadeMs, cyclePhaseMs, sampleStageCycle, stageCycle } from '../src/live/show/stage-cycle.mjs'
 import { parseYouTubeId } from '../src/live/show/youtube.mjs'
 import { createShowControl } from './show-control.mjs'
 import { playbackCorrection, playbackDrift, mediaPosition } from '../src/live/show/timing.mjs'
@@ -23,10 +24,10 @@ test('transport computes pause, loop and late joins from the same timeline', () 
   assert.equal(playbackCorrection(0.01, false).seek, false)
 })
 
-function makeUnit(lead = 15) {
+function makeUnit(lead = 15, clock = Date.now) {
   const frames = []
   const plans = []
-  const controller = createShowControl({ lead, onProgram: state => frames.push(state), onScheduled: state => plans.push(state), onDesk: () => {} })
+  const controller = createShowControl({ lead, clock, onProgram: state => frames.push(state), onScheduled: state => plans.push(state), onDesk: () => {} })
   const director = { key: 'test-director', name: 'Diretora', role: 'Director' }
   const post = (value, actor = director) => controller.command(actor, { id: randomUUID(), revision: controller.desk().revision, ...value })
   return { frames, plans, controller, post, director }
@@ -122,6 +123,69 @@ test('adjusts only the live lighting while a ceremony and its media are running'
   for (const field of ['scene', 'ceremony', 'slide', 'screenAt', 'screenTransition', 'panorama', 'media', 'effects', 'camera', 'youtubeId']) {
     assert.equal(after[field], before[field], field)
   }
+})
+
+test('cycles existing stage looks with a shared clock and dissolves at wraparound', () => {
+  const start = 10000
+  const first = sampleStageCycle(start, start - 20)
+  assert.equal(first.current, stageCycle[0])
+  assert.equal(first.previous, null)
+  for (let i = 1; i <= stageCycle.length; i++) {
+    const onset = start + i * cyclePhaseMs
+    const fade = sampleStageCycle(start, onset + cycleFadeMs / 2)
+    assert.equal(fade.startedAt, onset)
+    assert.equal(fade.current, stageCycle[i % stageCycle.length])
+    assert.equal(fade.previous, stageCycle[i - 1])
+    assert.equal(fade.blend, 0.5)
+    assert.equal(sampleStageCycle(start, onset + cycleFadeMs).blend, 1)
+  }
+})
+
+test('authorizes the live cycle and keeps media and camera running until a fixed preset or TAKE', () => {
+  let now = 10000
+  const { controller, director, post } = makeUnit(0, () => now)
+  const lighting = { action: 'lighting', preset: 'cycle', intensity: 1, speed: 1, transitionMs: 900 }
+  assert.equal(post({ action: 'take', cueId: 'opening' }), null)
+  const before = controller.audience().program
+  assert.equal(post(lighting, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post({ ...lighting, preset: 'unknown' }), 'BAD_SHOW')
+  assert.equal(post(lighting), null)
+  const running = controller.audience().program
+  assert.deepEqual(running.lightCycle, { at: now })
+  for (const field of ['scene', 'slide', 'screenAt', 'panorama', 'media', 'camera', 'effects']) {
+    assert.equal(running[field], before[field], field)
+  }
+  now += cyclePhaseMs * 2 + cycleFadeMs
+  assert.equal(post({ ...lighting, preset: 'presentation' }), null)
+  const fixed = controller.audience().program
+  assert.equal(fixed.lightCycle, null)
+  assert.equal(fixed.panorama.look, before.panorama.look)
+  assert.equal(fixed.panorama.previous.look, stageCycle[2].look)
+  assert.equal(post(lighting), null)
+  now += cyclePhaseMs * 3 + cycleFadeMs
+  assert.equal(post({ action: 'take', cueId: 'suspense' }), null)
+  const take = controller.audience().program
+  assert.equal(take.lightCycle, null)
+  assert.equal(take.panorama.previous.look, stageCycle[3].look)
+})
+
+test('resumes a lighting cycle at the same phase after a ceremony pause', () => {
+  let now = 10000
+  const { controller, post } = makeUnit(0, () => now)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  assert.equal(post({ action: 'lighting', preset: 'cycle', intensity: 1, speed: 1, transitionMs: 500 }), null)
+  now += cyclePhaseMs * 2 + 600
+  assert.equal(post({ action: 'ceremony', op: 'pause' }), null)
+  const paused = controller.audience().program
+  const frozen = sampleStageCycle(paused.lightCycle.at, paused.ceremony.pausedAt)
+  const pauseMs = cyclePhaseMs * 4
+  now += pauseMs
+  assert.equal(post({ action: 'ceremony', op: 'resume' }), null)
+  const resumed = controller.audience().program
+  const current = sampleStageCycle(resumed.lightCycle.at, now)
+  assert.equal(current.current, frozen.current)
+  assert.equal(current.blend, frozen.blend)
+  assert.equal(resumed.motionAt, paused.motionAt + pauseMs)
 })
 
 test('schedules the frontal travelling for Director using the Program clock', async () => {

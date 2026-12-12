@@ -26,6 +26,7 @@ export interface Program {
   scene: { id: string; name: string; startedAt: number; duration: number | null }
   youtubeId?: string | null
   panorama?: PanoramaCue
+  lightCycle?: { at: number } | null
   slide: Slide; screenAt: number; screenTransition: Transition; screenCopy?: { title: string; subtitle: string }
   cue: LightingCue; previous: LightingCue | null; lightTransition: Transition
   intensity: number; speed: number; motionAt: number; motionSeconds: number
@@ -51,7 +52,7 @@ export type DeskAction =
   | { action: 'order'; order: string[] }
   | { action: 'approve' | 'dismiss'; requestId: string }
   | { action: 'camera'; shot: Shot; transitionMs: number }
-  | { action: 'lighting'; preset: LightingPreset; intensity: number; speed: number; transitionMs: number }
+  | { action: 'lighting'; preset: LightingPreset | 'cycle'; intensity: number; speed: number; transitionMs: number }
   | { action: 'effect'; kind: Effect; duration: number }
   | { action: 'media'; channel: Channel; op: 'play' | 'pause' | 'restart' | 'seek' | 'loop' | 'mute' | 'volume' | 'fade' | 'load'; value?: number | boolean | AssetId }
 export type DeskRequest = DeskAction & { id: string; revision: number }

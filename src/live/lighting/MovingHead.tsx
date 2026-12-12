@@ -66,7 +66,7 @@ export function MovingHead({ index, frame, geometry, halo, effects }: {
   return <>
     <group position={from}>
       <mesh geometry={geometry.mount} material={geometry.metal} position={[0, 0.24, 0]} />
-      <group ref={pan}>
+      <group ref={pan} name={`Moving head ${index + 1}`}>
         <group ref={tilt}>
           <mesh geometry={geometry.housing} material={geometry.metal} position={[0, -0.18, 0]} />
           <mesh geometry={geometry.lens} position={[0, 0.058, 0]}>

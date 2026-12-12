@@ -5,6 +5,7 @@ import { ceremonyCueIds, phaseLabels } from '../src/live/ceremony/catalog.mjs'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
 import { cueMap, showCues } from '../src/live/show/cues.mjs'
 import { cueLooks, stageLooks } from '../src/live/show/panorama-catalog.mjs'
+import { sampleStageCycle, stageCycle } from '../src/live/show/stage-cycle.mjs'
 import { mediaPosition } from '../src/live/show/timing.mjs'
 import { lightingKeys } from '../src/live/multiplayer/rules.mjs'
 
@@ -69,18 +70,24 @@ function validDraft(draft) {
     && (draft.screen !== 'video' || allowed(assets, draft.tracks.video))
 }
 
+function activePanorama(program, at) {
+  if (!program.lightCycle) return { look: program.panorama.look, at: program.panorama.at }
+  const cycle = sampleStageCycle(program.lightCycle.at, program.ceremony?.pausedAt ?? at)
+  return { look: cycle.current.look, at: cycle.startedAt }
+}
+
 function cueProgram(program, cue, at) {
   const transition = fade(cue.transition, cue.transitionMs)
-  const { look: previousLook, at: previousAt } = program.panorama
+  const previousPanorama = activePanorama(program, at)
   const media = Object.fromEntries(channels.map(channel => [channel, {
     ...track(channel, cue.screen === 'youtube' ? null : cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
   }]))
   if (cue.effect === 'applause' || cue.effect === 'confetti') media.sfx = track('sfx', 'applause', at, media.sfx)
   return {
-    ...program, ...light(program, cue.light, at, transition),
+    ...program, ...light(program, cue.light, at, transition), lightCycle: null,
     scene: { id: cue.id, name: cue.name, startedAt: at, duration: cue.duration ?? null },
     slide: cue.screen, youtubeId: cue.screen === 'youtube' ? cue.youtubeId : null, screenAt: at, screenTransition: transition, screenCopy: cue.copy,
-    panorama: { look: cue.panorama ?? cueLooks[cue.id] ?? 'bronze', at, previous: { look: previousLook, at: previousAt }, transition },
+    panorama: { look: cue.panorama ?? cueLooks[cue.id] ?? 'bronze', at, previous: previousPanorama, transition },
     intensity: cue.intensity, speed: cue.speed, motionAt: at, motionSeconds: phaseAt(program, at),
     camera: changeCamera(program, cue.camera, at, transition), media,
     effects: cue.effect ? effect({ effects: [] }, cue.effect, effectDurations[cue.effect], at) : [],
@@ -302,11 +309,16 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       if (next && request.channel === 'video' && request.op === 'load') {
         next = { ...next, slide: 'video', youtubeId: null, screenAt: at, screenTransition: transition }
       }
-    } else if (action === 'lighting' && lightingKeys.includes(request.preset)
+    } else if (action === 'lighting' && (request.preset === 'cycle' || lightingKeys.includes(request.preset))
       && range('intensity', request.intensity) && range('speed', request.speed) && inRange(request.transitionMs, 0, 2500)) {
       const lightingTransition = fade(request.transitionMs ? 'dissolve' : 'cut', request.transitionMs)
+      const cycle = request.preset === 'cycle'
+      const preset = cycle ? stageCycle[0].preset : request.preset
+      const panorama = !cycle && program.lightCycle
+        ? { ...program.panorama, at, previous: activePanorama(program, at), transition: lightingTransition }
+        : program.panorama
       next = {
-        ...program, ...light(program, request.preset, at, lightingTransition),
+        ...program, ...light(program, preset, at, lightingTransition), panorama, lightCycle: cycle ? { at } : null,
         intensity: request.intensity, speed: request.speed, motionAt: at, motionSeconds: phaseAt(program, at),
       }
     } else if (action === 'camera' && allowed(shots, request.shot) && inRange(request.transitionMs, 0, 2500)) {
@@ -344,6 +356,11 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       }))
       next.effects = []
     } else if (outcome.resume !== undefined) {
+      if (next.lightCycle) {
+        const shift = Math.min(outcome.resume, Math.max(0, at - next.lightCycle.at))
+        next.lightCycle = { at: next.lightCycle.at + shift }
+        next.motionAt += shift
+      }
       next.screenAt += outcome.resume
       const panorama = next.panorama
       next.panorama = { ...panorama, at: panorama.at + outcome.resume,
@@ -380,7 +397,9 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     const transition = fade('dissolve', 550)
     let next
     if (key === 'preset' && lightingKeys.includes(value)) {
-      next = { ...program, ...light(program, value, now, fade('dissolve', 1850)) }
+      const transition = fade('dissolve', 1850)
+      const panorama = program.lightCycle ? { ...program.panorama, at: now, previous: activePanorama(program, now), transition } : program.panorama
+      next = { ...program, ...light(program, value, now, transition), panorama, lightCycle: null }
     } else if (key === 'slide' && value !== 'youtube' && allowed(screenItems, value)) {
       next = { ...program, slide: value, youtubeId: null, screenAt: now, screenTransition: transition, screenCopy: undefined }
       if (value === 'video') next.media = { ...program.media, video: { ...track('video', 'silent', now, program.media.video), loop: true } }

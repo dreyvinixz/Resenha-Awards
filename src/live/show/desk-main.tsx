@@ -15,6 +15,7 @@ import { YouTubePlayer } from './YouTubePlayer'
 import { gameAwardsStreams, parseYouTubeId } from './youtube.mjs'
 import { Monitor } from './monitor'
 import { cueLooks, stageLooks } from './panorama-catalog.mjs'
+import { sampleStageCycle } from './stage-cycle.mjs'
 import type { StageLook } from './model'
 import { mediaPosition } from './timing.mjs'
 import './desk.css'
@@ -175,7 +176,7 @@ function MixerRow({ channel, track, send, busy, now }: {
 }
 
 function LiveLighting({ program, busy, send }: { program: Program; busy: boolean; send: Send }) {
-  const [preset, setPreset] = useState(program.cue.preset)
+  const [preset, setPreset] = useState<LightingPreset | 'cycle'>(program.lightCycle ? 'cycle' : program.cue.preset)
   const [intensity, setIntensity] = useState(program.intensity)
   const [speed, setSpeed] = useState(program.speed)
   const [transitionMs, setTransitionMs] = useState('900')
@@ -185,7 +186,8 @@ function LiveLighting({ program, busy, send }: { program: Program; busy: boolean
     void send({ action: 'lighting', preset, intensity, speed, transitionMs: transition })
   }}>
     <label>Preset de luz
-      <select value={preset} onChange={event => setPreset(event.target.value as LightingPreset)}>
+      <select value={preset} onChange={event => setPreset(event.target.value as LightingPreset | 'cycle')}>
+        <option value="cycle">Ciclo automático</option>
         {Object.entries(lightingPresets).map(([id, item]) => <option key={id} value={id}>{item.title}</option>)}
       </select>
     </label>
@@ -230,6 +232,7 @@ function Desk() {
   const program = desk?.program
   const busy = !online || !desk || Boolean(pending) || pendingRequest
   const rehearsal = program?.ceremony
+  const cycle = program?.lightCycle ? sampleStageCycle(program.lightCycle.at, rehearsal?.pausedAt ?? now) : null
   const upcoming = desk?.ceremony?.next
   const official = rehearsal?.mode === 'official'
   const plannedNominee = desk?.ceremony?.cast.nominee
@@ -401,8 +404,8 @@ function Desk() {
             <header><b>NO AR</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
             {program?.youtubeId ? <YouTubePlayer id={program.youtubeId} />
               : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy}
-                ceremony={rehearsal} look={program.panorama?.look} lookAt={program.panorama?.at} /> : <div className="desk-feed" />}
-            <p>{program ? `${lightingPresets[program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
+                ceremony={rehearsal} look={cycle?.current.look ?? program.panorama?.look} lookAt={cycle?.startedAt ?? program.panorama?.at} /> : <div className="desk-feed" />}
+            <p>{program ? `${cycle ? 'Ciclo automático · ' : ''}${lightingPresets[cycle?.current.preset ?? program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>
         <section className="desk-take" aria-label="Operação da transmissão">
