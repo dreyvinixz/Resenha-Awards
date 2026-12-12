@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useStore } from 'zustand'
 import { CanvasTexture, SRGBColorSpace, type Group, type Mesh, type Sprite } from 'three'
 import { actor } from './multiplayer/actor'
+import { wrapAngle } from './multiplayer/rules.mjs'
 import { avatarAnimation, avatarTime, connectionStore, remotePose } from './multiplayer/connection'
 import type { AvatarPose } from './multiplayer/interpolation'
 import type { ActorAnimation, CharacterId, Person } from './multiplayer/protocol'
@@ -38,6 +39,7 @@ function nameTexture(name: string) {
 
 const fallbackIdle: ActorAnimation = { clip: 'Idle', at: 0, speed: 1 }
 const fallbackSeat: ActorAnimation = { clip: 'SeatedIdle', at: 0, speed: 1 }
+const locomotion = new Set(['Idle', 'Walk', 'Turn'])
 
 function AvatarRig({ assets, id, self, person, fixture }: {
   assets: CharacterAssets; id: CharacterId; self?: string | null; person?: Person; fixture?: Fixture
@@ -50,6 +52,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
   const updateElapsed = useRef(0)
   const lastAnimator = useRef<ReturnType<typeof useAnimator>>(null)
   const lastState = useRef<ActorAnimation | undefined>(undefined)
+  const localWalk = useRef<ActorAnimation | null>(null)
   const quality = useStore(liveStore, state => state.show.quality)
   const def = characters[id]
   const reduced = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
@@ -82,6 +85,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
       const [x, y, z] = actor.position
       p.x = x; p.y = y; p.z = z
       p.yaw = seated?.yaw ?? actor.yaw
+      p.heading = actor.moving > .15 ? actor.heading : undefined
       p.seated = Boolean(seated)
       p.moving = actor.moving
     }
@@ -91,7 +95,12 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     const sitting = transition?.blend ?? Number(p.seated)
     const floor = transition?.floor ?? (p.seated ? p.y - .47 : p.y)
     root.current.position.set(transition?.x ?? p.x, floor + (def.seated.hip - seatedHip) * sitting, (transition?.z ?? p.z) + (p.seated ? def.seated.offsetZ : 0))
-    root.current.rotation.y = p.yaw
+    const rotation = root.current.rotation
+    if (p.seated || transition || fixture) rotation.y = p.yaw
+    else {
+      const heading = p.heading ?? p.yaw
+      rotation.y += wrapAngle(heading - rotation.y) * (1 - Math.exp(-delta * 18))
+    }
     const distance = camera.position.distanceToSquared(root.current.position)
     const threshold = quality === 'medium' ? def.lod.medium : def.lod.high
     const active = quality === 'low' || distance > threshold ** 2 ? lite ?? main : main ?? lite
@@ -99,7 +108,16 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     if (lite) lite.root.visible = active === lite
     const motion = show.lighting.settings.motion
     const avoidCollective = state.collective && (motion === 'reduced' || motion === 'system' && reduced.current.matches)
-    const animation = avoidCollective || state.until && now >= state.until ? p.seated ? fallbackSeat : fallbackIdle : state
+    let animation = avoidCollective || state.until && now >= state.until ? p.seated ? fallbackSeat : fallbackIdle : state
+    if (!person && !fixture && !p.seated && locomotion.has(animation.clip)) {
+      if (actor.walking) {
+        localWalk.current ??= { clip: 'Walk', at: now, speed: 1.08 }
+        animation = localWalk.current
+      } else {
+        localWalk.current = null
+        if (animation.clip === 'Walk') animation = fallbackIdle
+      }
+    } else localWalk.current = null
     if (lastAnimator.current !== active) {
       root.current.userData.rightHand = active?.root.getObjectByName(def.rig.rightHand)
       root.current.userData.leftHand = active?.root.getObjectByName(def.rig.leftHand)

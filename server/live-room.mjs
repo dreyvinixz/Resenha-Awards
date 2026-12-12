@@ -32,7 +32,7 @@ const localRequest = req => {
   } catch { return false }
 }
 const safeName = name => Array.from(String(name ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()).slice(0, 28).join('') || 'Participante'
-const axis = value => value === -1 || value === 0 || value === 1
+const axis = value => Number.isFinite(value) && Math.abs(value) <= 1
 const q = value => Math.round(value * 1000)
 const reply = (ack, code) => { if (typeof ack === 'function') ack(code ? { ok: false, code } : { ok: true }) }
 

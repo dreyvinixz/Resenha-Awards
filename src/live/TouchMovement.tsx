@@ -28,14 +28,14 @@ export function TouchMovement() {
     const distance = Math.hypot(x, y)
     const scale = distance > radius ? radius / distance : 1
     if (thumb.current) thumb.current.style.transform = `translate(${x * scale}px, ${y * scale}px)`
-    if (distance < radius * .24) {
+    const deadZone = radius * .18
+    if (distance <= deadZone) {
       clearTouchMovement()
       return
     }
-    // Use the eight directions accepted by the same server input as WASD.
-    const diagonalThreshold = distance * Math.sin(Math.PI / 8)
-    touchMovement.forward = Math.abs(y) >= diagonalThreshold ? -Math.sign(y) : 0
-    touchMovement.strafe = Math.abs(x) >= diagonalThreshold ? Math.sign(x) : 0
+    const strength = Math.min(1, (distance - deadZone) / (radius - deadZone))
+    touchMovement.forward = Math.round(-y * strength / distance * 1000) / 1000
+    touchMovement.strafe = Math.round(x * strength / distance * 1000) / 1000
   }
 
   function start(event: PointerEvent<HTMLDivElement>) {

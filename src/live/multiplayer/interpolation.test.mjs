@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { poseAt } from './interpolation.ts'
+import { replayMovement } from './prediction.ts'
 import { createSeats, move, playerSpeed } from './rules.mjs'
 
 test('interpolates at render time, takes the shorter yaw arc and does not extrapolate stale packets', () => {
@@ -44,4 +45,21 @@ test('shared movement limits diagonals and blocks the wall independently of FPS'
   assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) < 1e-8)
   move(b, { forward: -1, strafe: 0, yaw: 0 }, 10, seats)
   assert.ok(b[2] <= 15.35 && b[2] > 15.28)
+})
+
+test('analog input preserves intermediate headings and walking speed', () => {
+  const actor = [0, 0, 11.3]
+  move(actor, { forward: 0.5, strafe: 0.25, yaw: 0 }, 0.4, createSeats())
+  assert.ok(Math.abs(actor[0] - playerSpeed * 0.4 * 0.25) < 1e-9)
+  assert.ok(Math.abs(actor[2] - (11.3 - playerSpeed * 0.4 * 0.5)) < 1e-9)
+})
+
+test('replays unacknowledged movement, including direction changes and stopping', () => {
+  const actor = [0, 0, 11.3]
+  const forward = { at: 100, forward: 1, strafe: 0, yaw: 0 }
+  const right = { at: 200, forward: 0, strafe: 1, yaw: 0 }
+  const stop = { at: 250, forward: 0, strafe: 0, yaw: 0 }
+  replayMovement(actor, forward, [forward, right], stop, 300, createSeats(), false, false)
+  assert.ok(Math.abs(actor[0] - playerSpeed * 0.05) < 1e-9)
+  assert.ok(Math.abs(actor[2] - (11.3 - playerSpeed * 0.1)) < 1e-9)
 })
