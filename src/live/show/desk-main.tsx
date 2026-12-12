@@ -14,6 +14,8 @@ import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Shot, Trac
 import { YouTubePlayer } from './YouTubePlayer'
 import { gameAwardsStreams, parseYouTubeId } from './youtube.mjs'
 import { Monitor } from './monitor'
+import { cueLooks, stageLooks } from './panorama-catalog.mjs'
+import type { StageLook } from './model'
 import { mediaPosition } from './timing.mjs'
 import './desk.css'
 
@@ -39,7 +41,8 @@ const available = (channel: Channel) => catalogKeys.filter(id => assets[id].chan
 const timeLabel = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour12: false })
 const initialDraft = (cue: ShowCue): Draft => {
   const { id, name, duration, ...draft } = cue
-  return { ...draft, tracks: { ...draft.tracks } }
+  const panorama = cue.panorama ?? cueLooks[id as keyof typeof cueLooks] ?? 'bronze'
+  return { ...draft, panorama, tracks: { ...draft.tracks } }
 }
 
 function Fields({ value, update }: { value: Draft; update: (draft: Draft) => void }) {
@@ -72,6 +75,11 @@ function Fields({ value, update }: { value: Draft; update: (draft: Draft) => voi
       <label>Subtítulo do telão<input type="text" maxLength={96} value={value.copy?.subtitle ?? ''}
         onChange={event => set('copy', { title: value.copy?.title ?? '', subtitle: event.target.value })} /></label>
     </>}
+    <label>Arte dos painéis
+      <select value={value.panorama} onChange={event => set('panorama', event.target.value as StageLook)}>
+        {Object.entries(stageLooks).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
     <label>Iluminação
       <select value={value.light} onChange={event => set('light', event.target.value as Draft['light'])}>
         {Object.entries(lightingPresets).map(([id, item]) => <option key={id} value={id}>{item.title}</option>)}
@@ -205,6 +213,7 @@ function Desk() {
   } : undefined
   if (rehearsalPreview?.phase === 'category') rehearsalPreview.winner = null
   const rehearsalCue = upcoming ? cueMap.get(ceremonyCueIds[upcoming]) : undefined
+  const previewLook = rehearsalCue ? cueLooks[rehearsalCue.id as keyof typeof cueLooks] : draft.panorama
 
   function choose(id: string) {
     const next = cueMap.get(id)
@@ -353,14 +362,16 @@ function Desk() {
             {livePreview && liveId ? <YouTubePlayer id={liveId} />
               : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
               : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
-                startedAt={now} copy={draft.copy} ceremony={rehearsalPreview} preview />}
+                startedAt={now} copy={draft.copy} ceremony={rehearsalPreview} look={previewLook} preview />}
             <p>{rehearsalCue ? lightingPresets[rehearsalCue.light].title : lightingPresets[draft.light].title} · {shots[rehearsalCue?.camera ?? draft.camera]}
+              {' · ' + stageLooks[previewLook ?? 'bronze']}
               {rehearsal && previewCategory !== undefined ? ' · ' + awardCategories[previewCategory].name : ''}</p>
           </section>
           <section className="desk-monitor desk-program" data-revision={program?.version} data-cue={program?.scene.id}>
             <header><b>NO AR</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
             {program?.youtubeId ? <YouTubePlayer id={program.youtubeId} />
-              : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy} ceremony={rehearsal} /> : <div className="desk-feed" />}
+              : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy}
+                ceremony={rehearsal} look={program.panorama?.look} lookAt={program.panorama?.at} /> : <div className="desk-feed" />}
             <p>{program ? `${lightingPresets[program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>

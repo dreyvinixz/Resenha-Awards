@@ -2,6 +2,7 @@ import type { LightingCue } from '../lighting/LightingState'
 import type { Slide } from '../configuration'
 import type { Ceremony, CeremonyCommand, CeremonyPreview } from '../ceremony/model'
 import type { ShowCue } from './cues.mjs'
+import type { stageLooks } from './panorama-catalog.mjs'
 import { assets, channels, shots, specialEffects } from './catalog.mjs'
 
 export type Channel = typeof channels[number]
@@ -9,6 +10,10 @@ export type AssetId = keyof typeof assets
 export type Shot = keyof typeof shots
 export type Effect = keyof typeof specialEffects
 export type Transition = { type: 'cut' | 'dissolve'; ms: number }
+export type StageLook = keyof typeof stageLooks
+export interface PanoramaCue {
+  look: StageLook; at: number; previous: { look: StageLook; at: number } | null; transition: Transition
+}
 export interface Track {
   asset: AssetId | null; at: number; playing: boolean; position: number
   loop: boolean; volume: number; mute: boolean; fadeMs: number
@@ -19,6 +24,7 @@ export interface Program {
   version: number; eventId: string; issuedAt: number; startsAt: number; transition: Transition
   scene: { id: string; name: string; startedAt: number; duration: number | null }
   youtubeId?: string | null
+  panorama?: PanoramaCue
   slide: Slide; screenAt: number; screenTransition: Transition; screenCopy?: { title: string; subtitle: string }
   cue: LightingCue; previous: LightingCue | null; lightTransition: Transition
   intensity: number; speed: number; motionAt: number; motionSeconds: number

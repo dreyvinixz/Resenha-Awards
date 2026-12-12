@@ -4,6 +4,7 @@ import { newCeremony } from './ceremony.mjs'
 import { ceremonyCueIds, phaseLabels } from '../src/live/ceremony/catalog.mjs'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
 import { cueMap, showCues } from '../src/live/show/cues.mjs'
+import { cueLooks, stageLooks } from '../src/live/show/panorama-catalog.mjs'
 import { mediaPosition } from '../src/live/show/timing.mjs'
 import { lightingKeys } from '../src/live/multiplayer/rules.mjs'
 
@@ -27,6 +28,7 @@ function initial(at) {
     version: 0, eventId: randomUUID(), issuedAt: at, startsAt: at, transition: fade('cut', 0),
     scene: { id: 'reception', name: 'Recepção', startedAt: at, duration: null },
     slide: 'logo', screenAt: at, screenTransition: fade('cut', 0),
+    panorama: { look: 'bronze', at, previous: null, transition: fade('cut', 0) },
     cue: { preset: 'reception', startedAt: at }, previous: null, lightTransition: fade('dissolve', 1850),
     intensity: 1, speed: 1, motionAt: at, motionSeconds: 0, camera,
     media: Object.fromEntries(channels.map(channel => [channel, track(channel, null, at)])), effects: [],
@@ -52,9 +54,10 @@ const validText = (value, max) => typeof value === 'string' && value.length <= m
 
 function validDraft(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false
-  const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy', 'youtubeId']
+  const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy', 'youtubeId', 'panorama']
   if (Object.keys(draft).some(key => !keys.includes(key))) return false
   return allowed(screenItems, draft.screen) && lightingKeys.includes(draft.light)
+    && (draft.panorama === undefined || allowed(stageLooks, draft.panorama))
     && range('intensity', draft.intensity) && range('speed', draft.speed) && allowed(shots, draft.camera)
     && (draft.copy === undefined || (draft.screen === 'text' && draft.copy && typeof draft.copy === 'object'
       && Object.keys(draft.copy).length === 2 && validText(draft.copy.title, 65) && validText(draft.copy.subtitle, 96)))
@@ -68,6 +71,7 @@ function validDraft(draft) {
 
 function cueProgram(program, cue, at) {
   const transition = fade(cue.transition, cue.transitionMs)
+  const { look: previousLook, at: previousAt } = program.panorama
   const media = Object.fromEntries(channels.map(channel => [channel, {
     ...track(channel, cue.screen === 'youtube' ? null : cue.tracks[channel], at, program.media[channel]), fadeMs: transition.ms,
   }]))
@@ -76,6 +80,7 @@ function cueProgram(program, cue, at) {
     ...program, ...light(program, cue.light, at, transition),
     scene: { id: cue.id, name: cue.name, startedAt: at, duration: cue.duration ?? null },
     slide: cue.screen, youtubeId: cue.screen === 'youtube' ? cue.youtubeId : null, screenAt: at, screenTransition: transition, screenCopy: cue.copy,
+    panorama: { look: cue.panorama ?? cueLooks[cue.id] ?? 'bronze', at, previous: { look: previousLook, at: previousAt }, transition },
     intensity: cue.intensity, speed: cue.speed, motionAt: at, motionSeconds: phaseAt(program, at),
     camera: changeCamera(program, cue.camera, at, transition), media,
     effects: cue.effect ? effect({ effects: [] }, cue.effect, effectDurations[cue.effect], at) : [],
@@ -93,6 +98,7 @@ function ceremonyProgram(program, state, at) {
   if (phase === 'opening') tracks.video = 'silent'
   const cues = {
     ...base, id: 'ceremony-' + phase, name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase], tracks, duration: undefined,
+    panorama: cueLooks[base.id],
     camera: phase === 'trophy' || phase === 'speech' ? 'award' : base.camera,
     effect: phase === 'reveal' ? 'confetti' : base.effect,
   }
@@ -331,6 +337,9 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       next.effects = []
     } else if (outcome.resume !== undefined) {
       next.screenAt += outcome.resume
+      const panorama = next.panorama
+      next.panorama = { ...panorama, at: panorama.at + outcome.resume,
+        previous: panorama.previous ? { ...panorama.previous, at: panorama.previous.at + outcome.resume } : null }
       next.camera = { ...next.camera, startedAt: next.camera.startedAt + outcome.resume,
         previous: next.camera.previous ? { ...next.camera.previous, startedAt: next.camera.previous.startedAt + outcome.resume } : null }
       next.scene = { ...next.scene, startedAt: next.scene.startedAt + outcome.resume }

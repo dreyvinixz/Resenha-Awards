@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import { AdditiveBlending, BoxGeometry, MeshStandardMaterial } from 'three'
+import { AdditiveBlending, BoxGeometry, MeshStandardMaterial, PlaneGeometry, ShaderMaterial } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { Batch, series, type Placement } from './geometry'
 import type { LightingAccents } from './lighting/LightingController'
+import { panoramaVertex, useStagePanorama } from './StagePanorama'
 
 const levels = [8.12, 8.45, 8.72, 8.45, 7.98, 7.50, 7.08]
 const columns = levels.flatMap((top, index) => {
@@ -29,6 +30,31 @@ const crown = series(19).map(index => {
 const blockColors = ['#61504a', '#93715a', '#c4a484', '#7e685b']
 const sides = [-1, 1]
 const trussPositions = [-7.0, -9.36, -11.68]
+const ledFaces: Placement[] = [
+  ...sides.flatMap(side => columns.map(column => {
+    const yaw = -side * column.angle
+    return {
+      position: [side * column.x + Math.sin(yaw) * .243, column.y, column.z + Math.cos(yaw) * .243] as Placement['position'],
+      rotation: [0, yaw, 0] as Placement['rotation'],
+      scale: [column.width * .84, column.height * .83, 1] as Placement['scale'],
+    }
+  })),
+  ...crown.map(({ x, y, height, tilt }): Placement =>
+    ({ position: [x, y, -14.481], rotation: [0, 0, tilt], scale: [.59, height * .83, 1] })),
+]
+const facadeFragment = `
+  varying vec2 materialUv;
+  varying vec2 panoramaUv;
+  uniform sampler2D panorama;
+  uniform float outputLevel;
+  uniform float artMix;
+  void main() {
+    vec3 color = texture2D(panorama, panoramaUv).rgb;
+    float seam = smoothstep(.0, .055, min(materialUv.x, 1.0 - materialUv.x));
+    gl_FragColor = vec4(color * outputLevel, artMix * mix(.55, 1.0, seam));
+    #include <colorspace_fragment>
+  }
+`
 const washVertex = `
   varying vec2 vUv;
   void main() {
@@ -49,6 +75,12 @@ const washFragment = `
 `
 
 export function StageScenography({ lighting }: { lighting: LightingAccents }) {
+  const uniforms = useStagePanorama()
+  const facade = useMemo(() => ({
+    geometry: new PlaneGeometry(1, 1),
+    material: new ShaderMaterial({ uniforms, vertexShader: panoramaVertex, fragmentShader: facadeFragment, transparent: true, depthWrite: false, toneMapped: false }),
+  }), [uniforms])
+  useEffect(() => () => { facade.geometry.dispose(); facade.material.dispose() }, [facade])
   const kit = useMemo(() => ({
     facet: new RoundedBoxGeometry(1, 1, 1, 2, .067),
     rail: new BoxGeometry(1, 1, 1),
@@ -68,6 +100,7 @@ export function StageScenography({ lighting }: { lighting: LightingAccents }) {
   }), [lighting])
 
   return <group>
+    <Batch geometry={facade.geometry} material={facade.material} placements={ledFaces} />
     <mesh position={[0, 1.053, -11.9]} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={[24, 6]} />
       <shaderMaterial uniforms={wash} vertexShader={washVertex} fragmentShader={washFragment}

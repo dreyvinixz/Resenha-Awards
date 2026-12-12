@@ -10,6 +10,25 @@ import { CeremonyArt, ceremonyCard } from './ceremony/screen'
 import { liveStore } from './state'
 import { YouTubeSurface } from './show/YouTubeSurface'
 import { cueMap } from './show/cues.mjs'
+import { panoramaVertex, useStagePanorama } from './StagePanorama'
+
+const screenFragment = `
+  varying vec2 materialUv;
+  varying vec2 panoramaUv;
+  uniform sampler2D panorama;
+  uniform sampler2D content;
+  uniform float blendArt;
+  uniform float outputLevel;
+  void main() {
+    vec3 slide = texture2D(content, materialUv).rgb;
+    vec3 art = texture2D(panorama, panoramaUv).rgb * outputLevel;
+    float light = max(slide.r, max(slide.g, slide.b));
+    float edge = smoothstep(.10, .46, abs(materialUv.x - .5));
+    float emphasis = blendArt * mix(.36, .83, edge) * (1.0 - smoothstep(.08, .35, light));
+    gl_FragColor = vec4(mix(slide, art, emphasis), 1.0);
+    #include <colorspace_fragment>
+  }
+`
 
 export function screenCanvas() {
   const canvas = document.createElement('canvas')
@@ -19,6 +38,7 @@ export function screenCanvas() {
 }
 
 export function StageScreen() {
+  const panorama = useStagePanorama()
   const { output, next, previous, map } = useMemo(() => {
     const output = screenCanvas()
     const map = new CanvasTexture(output.canvas)
@@ -27,6 +47,7 @@ export function StageScreen() {
     map.generateMipmaps = false
     return { output, next: screenCanvas(), previous: screenCanvas(), map }
   }, [])
+  const uniforms = useMemo(() => ({ ...panorama, content: { value: map }, blendArt: { value: 1 } }), [map, panorama])
   const art = useRef<CeremonyArt | null>(null)
   const reduced = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
   const sources = useRef<ReturnType<typeof createScreenAssets> | null>(null)
@@ -49,6 +70,7 @@ export function StageScreen() {
     const hinted = pending?.slide ?? cueMap.get(preload ?? '')?.screen
     if (hinted) sources.current.ensure(hinted)
     const slide = program?.youtubeId ? 'youtube' : program?.slide ?? 'logo'
+    uniforms.blendArt.value = slide === 'video' || slide === 'youtube' || slide === 'gif' || slide === 'gallery' ? 0 : 1
     const at = program?.screenAt ?? -1
     const state = last.current
     const clock = roomTime()
@@ -95,7 +117,7 @@ export function StageScreen() {
   return <>
     <mesh>
       <planeGeometry args={[screen.width, screen.height]} />
-      <meshBasicMaterial map={map} toneMapped={false} />
+      <shaderMaterial uniforms={uniforms} vertexShader={panoramaVertex} fragmentShader={screenFragment} toneMapped={false} />
     </mesh>
     <YouTubeSurface />
   </>

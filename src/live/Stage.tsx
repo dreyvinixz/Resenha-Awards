@@ -5,6 +5,7 @@ import { screen, stageBack, stageTiers } from './configuration'
 import { series } from './geometry'
 import { StageScreen } from './StageScreen'
 import { StageScenography } from './StageScenography'
+import { StagePanorama } from './StagePanorama'
 import type { LightingAccents } from './lighting/LightingController'
 
 function deckShape(width: number, front: number, radius: number) {
@@ -53,17 +54,19 @@ export function Stage({ lighting }: { lighting: LightingAccents }) {
         <boxGeometry args={[0.023, 0.013, 4.28 - index * 0.3]} />
       </mesh>)}
     </group>)}
-    <StageScenography lighting={lighting} />
-    <group position={screen.position}>
-      <RoundedBox args={[14.12, 5.88, 0.45]} position={[0, 0, -0.27]} radius={0.15} smoothness={3}>
-        <meshStandardMaterial color="#795c49" metalness={0.58} roughness={0.39} />
-      </RoundedBox>
-      <RoundedBox args={[13.88, 5.64, 0.16]} position={[0, 0, -0.09]} radius={0.08} smoothness={2}>
-        <meshStandardMaterial color="#21182b" metalness={0.53} roughness={0.45} />
-      </RoundedBox>
-      <mesh position={[0, -2.86, 0]} material={lighting.screenTrim[0]}><boxGeometry args={[13.78, 0.035, 0.05]} /></mesh>
-      <mesh position={[0, 2.83, -0.02]} material={lighting.screenTrim[1]}><boxGeometry args={[13.7, 0.028, 0.05]} /></mesh>
-      <StageScreen />
-    </group>
+    <StagePanorama>
+      <StageScenography lighting={lighting} />
+      <group position={screen.position}>
+        <RoundedBox args={[14.12, 5.88, 0.45]} position={[0, 0, -0.27]} radius={0.15} smoothness={3}>
+          <meshStandardMaterial color="#795c49" metalness={0.58} roughness={0.39} />
+        </RoundedBox>
+        <RoundedBox args={[13.88, 5.64, 0.16]} position={[0, 0, -0.09]} radius={0.08} smoothness={2}>
+          <meshStandardMaterial color="#21182b" metalness={0.53} roughness={0.45} />
+        </RoundedBox>
+        <mesh position={[0, -2.86, 0]} material={lighting.screenTrim[0]}><boxGeometry args={[13.78, 0.035, 0.05]} /></mesh>
+        <mesh position={[0, 2.83, -0.02]} material={lighting.screenTrim[1]}><boxGeometry args={[13.7, 0.028, 0.05]} /></mesh>
+        <StageScreen />
+      </group>
+    </StagePanorama>
   </group>
 }
