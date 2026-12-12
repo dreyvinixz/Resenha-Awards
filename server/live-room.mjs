@@ -403,6 +403,9 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       if (!code) publishAnimation(p)
       reply(ack, code)
     })
+    const canDemoTieVote = guestsEnabled && localRequest(socket.request)
+    const tieVoter = p.key.startsWith('discord:') || (canDemoTieVote && p.key.startsWith('guest:')) ? p.key : null
+    socket.on('ceremony:vote', (request, ack) => reply(ack, show.voteTie(tieVoter, request)))
     socket.on('ceremony:answer', (enabled, ack) => reply(ack, show.respondToWinner(p, enabled)))
     socket.on('room:speak', (enabled, ack) => {
       const now = Date.now()
@@ -446,6 +449,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     const { program, pending, preload } = show.audience()
     socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()),
       presentation: program, pending, preload, available,
+      canTieVote: Boolean(tieVoter), canDemoTieVote, tieVoted: show.tieVoted(tieVoter),
       animations: Array.from(participants.values(), person => [person.id, person.animation]) })
     broadcastRoster()
     stopTick ??= scheduleTicks(hz, step)

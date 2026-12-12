@@ -6,6 +6,7 @@ export type Invitation = 'offered' | 'offline' | 'none' | 'accepted' | 'declined
 export interface Ceremony {
   mode?: 'rehearsal' | 'official'
   id: string; phase: Phase; enteredAt: number; category: number; pausedAt: number | null
+  poll?: { id: string; nominees: number[]; at: number } | null
   lift?: { id: string; at: number; slots: Array<{ id: string | null; avatar: typeof liftAvatars[number] } | null> } | null
   presenters: [string | null, string | null]; entry: boolean; card: number; cardMs: number; cardOrder: number[]
   winner: { nominee: number; actorId: string | null; invite: Invitation; revealAt: number } | null
@@ -14,10 +15,10 @@ export interface Ceremony {
   collective: { at: number; until: number } | null
 }
 export interface Cast { nominee: number | null; actorId: string | null }
-export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; cast: Cast; eligible?: number[] }
+export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; cast: Cast; eligible?: number[]; tie?: { open: boolean; total: number; resolved: boolean; votes: { nominee: number; votes: number }[] } | null }
 export type CeremonyCommand =
  | { op: 'start'; mode?: 'rehearsal' | 'official' }
- | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' }
+ | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' | 'openpoll' | 'closepoll' }
  | { op: 'entry'; enabled: boolean }
  | { op: 'skip'; category: number }
  | { op: 'phase'; phase: Phase }

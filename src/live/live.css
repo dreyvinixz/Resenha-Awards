@@ -167,3 +167,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (any-pointer: coarse) and (max-width: 440px) and (orientation: portrait) {
   .live-touch-move, .live-touch-jump { bottom: calc(58px + env(safe-area-inset-bottom)) }
 }
+
+.live-tie{position:absolute;z-index:8;left:50%;bottom:max(92px,calc(env(safe-area-inset-bottom) + 80px));transform:translateX(-50%);display:grid;justify-items:center;gap:8px;width:min(570px,calc(100% - 32px));max-height:50%;overflow:auto;padding:14px;border:1px solid #b58b68;border-radius:8px;background:#171726f7;color:#fff1d8;text-align:center}
+.live-tie-options{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.live-tie button,.live-tie a{min-height:40px;padding:8px 12px;border:1px solid #ba936e;border-radius:4px;background:#242b42;color:#fff1d8;font:inherit;cursor:pointer}
+.live-tie button:disabled{cursor:default;opacity:.55}
+.live-tie p{margin:0}

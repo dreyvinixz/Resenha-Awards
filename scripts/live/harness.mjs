@@ -35,7 +35,7 @@ export async function startServer(options = {}, seed = async () => {}) {
     env: { ...process.env, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: '0', RENDER: '', DATABASE_URL: '',
       DISCORD_CLIENT_SECRET: fixtureSecret, DISCORD_CLIENT_ID: '123456789012345679',
       DISCORD_GUILD_ID: '123456789012345680', DISCORD_REDIRECT_URI: 'http://localhost:5173/api/auth/discord/callback',
-      RESENHA_DATA_DIR: directory,
+      RESENHA_DATA_DIR: directory, RESENHA_VOTING_CLOSED: 'false', RESENHA_LIVE_OFFICIAL_LEADERS: '',
       RESENHA_LIVE_LOCAL_GUESTS: 'true', RESENHA_LIVE_GUEST_DIRECTOR_FIRST: 'true',
       RESENHA_LIVE_CAPACITY: '32', RESENHA_LIVE_HZ: '20', RESENHA_LIVE_GRACE_MS: '1500',
       RESENHA_LIVE_DIRECTORS: testDirector, RESENHA_LIVE_PRESENTERS: testPresenter, ...options },

@@ -46,6 +46,8 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
   const official = state.mode === 'official'
   const shortlist = official ? category.nominees.filter(item => plan?.eligible?.includes(item.entry)) : category.nominees
   const nominee = state.winner ? category.nominees[state.winner.nominee] : null
+  const tie = plan?.tie
+  const needsTie = official && shortlist.length > 1
   const castOpen = ['category','nominees','suspense'].includes(state.phase)
   const presenterPool = people.filter(person => person.role === 'Presenter' && person.connected)
   const announce = ['reveal','invitation','trophy','speech'].includes(state.phase)
@@ -83,9 +85,18 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
       </button>
     </div>
     {castOpen && official && shortlist.length === 0 && <p>Categoria sem votos válidos. Salte para outra categoria.</p>}
-    {castOpen && shortlist.length > 0 && <div className="desk-group">
-      <label>{!official ? 'Vencedor fictício' : shortlist.length === 1 ? 'Vencedor apurado' : 'Empate · escolha entre os líderes'}
-        <select value={castName ?? ''} disabled={official && shortlist.length === 1} onChange={event => setCastName(event.target.value === '' ? null : Number(event.target.value))}>
+    {needsTie && state.phase === 'suspense' && <div className="desk-group" aria-label="Desempate ao vivo">
+      <button type="button" disabled={buttonsDisabled || Boolean(tie?.resolved)}
+        onClick={() => action({ op: tie?.open ? 'closepoll' : 'openpoll' })}>
+        {tie?.open ? 'Encerrar desempate' : tie?.resolved ? 'Desempate concluído' : tie ? 'Abrir nova rodada' : 'Abrir desempate'}
+      </button>
+      {tie && <span role="status">{tie.total} {tie.total === 1 ? 'voto' : 'votos'}
+        {tie.votes.map(({ nominee, votes }) => ` · ${category.nominees[nominee].name} ${votes}`).join('')}
+        {!tie.open && !tie.resolved && ' · Faça uma nova rodada.'}</span>}
+    </div>}
+    {castOpen && shortlist.length > 0 && (!official || plan?.cast.nominee != null) && <div className="desk-group">
+      <label>{!official ? 'Vencedor fictício' : 'Vencedor apurado'}
+        <select value={castName ?? ''} disabled={official} onChange={event => setCastName(event.target.value === '' ? null : Number(event.target.value))}>
           {castName === null && <option value="">Selecione</option>}
           {shortlist.map(item => <option key={item.entry} value={item.entry}>{item.name}</option>)}
         </select>

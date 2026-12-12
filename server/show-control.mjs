@@ -337,7 +337,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
   function ceremonyCommand(actor, request) {
     if (pending && request.op !== 'pause') return reject(actor, 'cerimônia', 'BUSY')
     const now = clock()
-    const at = request.op === 'pause' || request.op === 'resume' || request.op === 'cast' ? now : now + lead
+    const at = ['pause', 'resume', 'cast', 'openpoll', 'closepoll'].includes(request.op) ? now : now + lead
     const outcome = ceremony.command(program.ceremony, request, at, actorById)
     const label = 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
     if (typeof outcome === 'string') return reject(actor, label, outcome)
@@ -378,6 +378,12 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     const transition = outcome.scene ? next.screenTransition : fade('cut', 0)
     schedule({ ...next, ceremony: outcome.state }, actor, label, now, at, transition)
     return null
+  }
+
+  function voteTie(voter, request) {
+    const reason = ceremony.vote(program.ceremony, voter, request)
+    if (!reason) publishDesk()
+    return reason
   }
 
   function respondToWinner(actor, answer) {
@@ -421,6 +427,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     return deskUpdate(actor, 'solicitar avanço')
   }
 
-  return { desk, audience, command, legacy, requestNext, reject, respondToWinner,
+  return { desk, audience, command, legacy, requestNext, reject, respondToWinner, voteTie,
+    tieVoted: voter => ceremony.voted(program.ceremony, voter),
     ceremonyState: () => program.ceremony }
 }

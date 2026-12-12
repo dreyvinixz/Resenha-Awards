@@ -14,6 +14,7 @@ export const connectionStore = createStore(() => ({
   status: 'connecting' as Status,
   self: null as string | null,
   role: null as Role | null,
+  canTieVote: false, canDemoTieVote: false, tieVoted: null as string | null,
   people: [] as Person[],
   occupied: 0, capacity: 32, latency: null as number | null,
   available: [] as CharacterId[],
@@ -223,7 +224,9 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   simulatedAt = performance.now()
   Object.assign(input, { strafe: 0, forward: 0, yaw: 0, at: simulatedAt })
   seedClock(welcome.frame.at)
-  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null, available: welcome.available ?? [], animation: null })
+  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null,
+    available: welcome.available ?? [], animation: null, canTieVote: Boolean(welcome.canTieVote),
+    canDemoTieVote: Boolean(welcome.canDemoTieVote), tieVoted: welcome.tieVoted ?? null })
   applyRoster(welcome.roster)
   for (const [id, value] of welcome.animations ?? []) receiveAnimation(id, value)
   applyShow(welcome.presentation)
@@ -382,6 +385,22 @@ function actionResult(error: Error | null, result?: Ack) {
   if (error || !result?.ok) connectionStore.setState({
     message: !error && result && !result.ok ? (messages[result.code] ?? 'A ação não está disponível.') : 'A sala não respondeu.',
   })
+}
+
+export async function voteInCeremony(id: string, nominee: number): Promise<string | null> {
+  if (!socket?.connected || !canWalk()) return 'Conexão indisponível. Tente novamente.'
+  try {
+    const result = await socket.timeout(2200).emitWithAck('ceremony:vote', { id, nominee })
+    if (result.ok || result.code === 'ALREADY_VOTED') {
+      connectionStore.setState({ tieVoted: id })
+      return null
+    }
+    if (result.code === 'DISCORD_REQUIRED') return 'Entre com Discord para votar.'
+    if (result.code === 'POLL_CLOSED') return 'A votação está pausada ou encerrada.'
+    return 'O voto não pôde ser confirmado.'
+  } catch {
+    return 'Sem confirmação do voto. Tente novamente.'
+  }
 }
 
 export function answerCeremonyInvite(enabled: boolean) {

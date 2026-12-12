@@ -32,6 +32,7 @@ export function stageAccess(state, actor) {
 
 export function newCeremony(officialResults = null, presenterCast = () => [null, null]) {
   let cast = new Map()
+  const rounds = new Map()
 
   function enter(state, phase, at, lookup) {
     let next = { ...state, phase, enteredAt: at, lift: null }
@@ -54,6 +55,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
     }
     if (phase === 'nominees') next.card = 0
     if (phase === 'reveal') {
+      if (state.poll) return 'TIE_OPEN'
       const nominee = selectedNominee(state)
       if (nominee == null) return leaders(state).length ? 'TIE_UNRESOLVED' : 'NO_OFFICIAL_RESULT'
       const chosen = cast.get(state.category)?.actorId
@@ -80,7 +82,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
     const selection = cast.get(state.category)?.nominee
     if (state.mode !== 'official') return selection ?? state.category % awardCategories[state.category].nominees.length
     const eligible = leaders(state)
-    return eligible.length === 1 ? eligible[0] : selection ?? null
+    return eligible.length === 1 ? eligible[0] : rounds.get(state.category)?.winner ?? null
   }
 
   function command(state, req, at, lookup) {
@@ -90,6 +92,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         if (req.mode !== undefined && !['rehearsal', 'official'].includes(req.mode)) return 'BAD_CEREMONY'
         if (req.mode === 'official' && !officialResults) return 'NO_OFFICIAL_RESULT'
         cast = new Map()
+        rounds.clear()
         return { scene: true, state: {
           id: randomUUID(), mode: req.mode ?? 'rehearsal', phase: 'reception', category: 0, enteredAt: at, pausedAt: null,
           presenters: presenterCast(), entry: false, winner: null, trophy: holder('stage', null, at),
@@ -128,13 +131,32 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         if (state.phase === 'entrance') return enter(state, 'entrance', at, lookup)
         return safeRepeat.has(state.phase) ? { scene: true, state: { ...state, enteredAt: at } } : 'CEREMONY_STATE'
       case 'skip':
+        if (state.poll) return 'TIE_OPEN'
         if (!regularCategory(state) || phases.indexOf(state.phase) < 3 || !validCategory(req.category)) return 'BAD_CEREMONY'
         return { scene: true, state: { ...state, phase: 'category', category: req.category, enteredAt: at,
           winner: null, card: 0, cardOrder: [], trophy: holder('stage', null, at), gesture: null } }
+      case 'openpoll': {
+        if (state.mode !== 'official' || state.phase !== 'suspense' || leaders(state).length < 2 || state.poll) return 'BAD_CEREMONY'
+        const last = rounds.get(state.category)
+        if (last?.winner != null) return 'BAD_CEREMONY'
+        const poll = { id: randomUUID(), nominees: last?.next ?? leaders(state), at }
+        rounds.set(state.category, { poll, ballots: new Map(), winner: null, next: null })
+        return { state: { ...state, poll } }
+      }
+      case 'closepoll': {
+        const round = rounds.get(state.category)
+        if (!state.poll || round?.poll.id !== state.poll.id) return 'BAD_CEREMONY'
+        const counts = pollCounts(round)
+        const high = Math.max(0, ...counts.map(item => item.votes))
+        const leading = counts.filter(item => item.votes === high).map(item => item.nominee)
+        round.winner = high > 0 && leading.length === 1 ? leading[0] : null
+        round.next = round.winner === null ? leading : null
+        return { state: { ...state, poll: null } }
+      }
       case 'cast': {
         if (!validCategory(req.category) || !Number.isInteger(req.nominee) || !awardCategories[req.category].nominees[req.nominee]
           || (req.category === state.category && shown.has(state.phase))) return 'BAD_CEREMONY'
-        if (state.mode === 'official' && !officialResults[req.category]?.includes(req.nominee)) return 'BAD_CAST'
+        if (state.mode === 'official' && selectedNominee({ ...state, category: req.category }) !== req.nominee) return 'BAD_CAST'
         if (req.actorId !== null && (!human(req.category) || !lookup(req.actorId) || state.presenters.includes(req.actorId))) return 'BAD_CAST'
         cast.set(req.category, { nominee: req.nominee, actorId: req.actorId })
         return { deskOnly: true }
@@ -205,10 +227,33 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       || state.winner.invite !== 'offered' || !activeInvite.has(state.phase)) return 'FORBIDDEN'
     return { ...state, winner: { ...state.winner, invite: enabled ? 'accepted' : 'declined' } }
   }
+  function pollCounts(round) {
+    const counts = new Map(round.poll.nominees.map(nominee => [nominee, 0]))
+    for (const nominee of round.ballots.values()) counts.set(nominee, counts.get(nominee) + 1)
+    return [...counts].map(([nominee, votes]) => ({ nominee, votes }))
+  }
+
+  function vote(state, voter, request) {
+    if (!voter) return 'DISCORD_REQUIRED'
+    const round = state && rounds.get(state.category)
+    if (!canAct(state) || !state.poll || request?.id !== state.poll.id || round?.poll.id !== state.poll.id) return 'POLL_CLOSED'
+    if (!round.poll.nominees.includes(request.nominee)) return 'BAD_CEREMONY'
+    if (round.ballots.has(voter)) return 'ALREADY_VOTED'
+    round.ballots.set(voter, request.nominee)
+    return null
+  }
+
+  function voted(state, voter) {
+    return state?.poll && rounds.get(state.category)?.ballots.has(voter) ? state.poll.id : null
+  }
+
   function desk(state) {
+    const round = state && rounds.get(state.category)
     return state ? { next: previewPhase(state), nextCategory: nextCategory(state),
       eligible: state.mode === 'official' ? leaders(state) : undefined,
+      tie: round ? { open: Boolean(state.poll), votes: pollCounts(round), total: round.ballots.size,
+        resolved: round.winner !== null } : null,
       cast: { nominee: selectedNominee(state), actorId: cast.get(state.category)?.actorId ?? null } } : null
   }
-  return { command, respond, desk }
+  return { command, respond, desk, vote, voted }
 }
