@@ -95,7 +95,7 @@ export function YouTubeSurface() {
   const surface = useRef<ReturnType<typeof createSurface> | null>(null)
 
   useEffect(() => {
-    const parent = gl.domElement.closest<HTMLElement>('.live-room')
+    const parent = gl.domElement.closest<HTMLElement>('.live-room, .desk-stage')
     if (!id || !parent) return
     const current = createSurface(parent, id)
     surface.current = current

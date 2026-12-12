@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
 import { lightingPresets, type LightingPreset } from '../lighting/LightingPresets'
-import { learnClock, roomTime, seedClock } from '../multiplayer/connection'
+import { applyShow, learnClock, roomTime, seedClock } from '../multiplayer/connection'
 import type { ClientEvents, Roster, ServerEvents } from '../multiplayer/protocol'
 import { liveSocketPath } from '../multiplayer/rules.mjs'
 import { RehearsalDesk } from '../ceremony/Desk'
@@ -14,6 +14,8 @@ import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Program, S
 import { YouTubePlayer } from './YouTubePlayer'
 import { parseYouTubeId } from './youtube.mjs'
 import { Monitor } from './monitor'
+import { ProgramMonitor } from './ProgramMonitor'
+import { showStore } from './showState'
 import { cueLooks, stageLooks } from './panorama-catalog.mjs'
 import { sampleStageCycle } from './stage-cycle.mjs'
 import type { StageLook } from './model'
@@ -266,14 +268,16 @@ function Desk() {
         if (!error) setLatency(Math.round(learnClock(serverTime, sent)))
       })
     }
-    const receive = (snapshot: DeskState) => {
+    const receive = (snapshot: DeskState, reset = false) => {
+      applyShow(snapshot.program, reset)
+      showStore.setState({ pending: snapshot.pending })
       live.current = snapshot
       setDesk(snapshot)
     }
     socket.current = connection
     connection.on('show:welcome', welcome => {
       seedClock(welcome.at)
-      receive(welcome.desk)
+      receive(welcome.desk, true)
       setRoster(welcome.roster)
       setStatus('Conectado')
       if (first) {
@@ -403,9 +407,10 @@ function Desk() {
           </section>
           <section className="desk-monitor desk-program" data-revision={program?.version} data-cue={program?.scene.id}>
             <header><b>NO AR</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
-            {program?.youtubeId ? <YouTubePlayer id={program.youtubeId} />
-              : program ? <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy}
-                ceremony={rehearsal} look={cycle?.current.look ?? program.panorama?.look} lookAt={cycle?.startedAt ?? program.panorama?.at} /> : <div className="desk-feed" />}
+            {program ? <ProgramMonitor fallback={program.youtubeId ? <YouTubePlayer id={program.youtubeId} />
+              : <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy}
+                ceremony={rehearsal} look={cycle?.current.look ?? program.panorama?.look} lookAt={cycle?.startedAt ?? program.panorama?.at} />} />
+              : <div className="desk-feed" />}
             <p>{program ? `${cycle ? 'Ciclo automático · ' : ''}${lightingPresets[cycle?.current.preset ?? program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>

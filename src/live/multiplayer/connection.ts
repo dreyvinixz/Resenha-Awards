@@ -117,12 +117,12 @@ function forgetRoom() {
   connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null, available: [], animation: null })
 }
 
-function applyShow(show: SharedPresentation) {
-  if (show.version <= showVersion) return
+export function applyShow(show: SharedPresentation, reset = false) {
+  if (!reset && show.version <= showVersion) return
   showVersion = show.version
   showStore.setState(state => ({ program: show, pending: state.pending && state.pending.version > show.version ? state.pending : null }))
   const current = liveStore.getState().show
-  const cue = shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
+  const cue = !reset && shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
   shown = show
   liveStore.setState({ show: { ...current, slide: show.slide, lighting: {
     ...current.lighting, cue, previous: show.previous, motionAt: show.motionAt, motionSeconds: show.motionSeconds,
