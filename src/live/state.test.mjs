@@ -26,10 +26,11 @@ test('finds available seats within reach and keeps exit positions walkable', () 
   assert.equal(nearestSeat(seats, 0, 11.3), undefined)
 })
 
-test('keep front rows for real participants while the background audience occupies only selected seats', () => {
+test('keep both front rows for participants and fill both rear rows with the background audience', () => {
   const seats = createSeats()
   assert.equal(seats.filter(seat => ['A', 'B'].includes(seat.row) && !hasBackgroundSpectator(seat.id)).length, 16)
-  assert.equal(seats.filter(seat => hasBackgroundSpectator(seat.id)).length, 10)
+  assert.deepEqual(seats.filter(seat => hasBackgroundSpectator(seat.id)).map(seat => seat.id),
+    seats.filter(seat => ['C', 'D'].includes(seat.row)).map(seat => seat.id))
   const reserved = seats.find(seat => hasBackgroundSpectator(seat.id))
   assert.equal(applySeatCommand(seats, { type: 'sit', seatId: reserved.id, participantId: 'p1' }, reserved.exit), seats)
 })
