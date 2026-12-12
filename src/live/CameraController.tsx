@@ -13,8 +13,8 @@ import { showStore } from './show/showState'
 import type { CameraShot, Shot } from './show/model'
 
 const shots: Record<Exclude<Shot, 'sweep' | 'dolly'>, { eye: Vec3; target: Vec3; fov: number }> = {
-  overview: { eye: [0, 7.7, 15.28], target: [0, 2.1, -3.0], fov: 56 },
-  stage: { eye: [0, 2.72, 1.2], target: [0, 4.36, -12.72], fov: 55 },
+  overview: { eye: [0, 6.0, 15.28], target: [0, 3.21, -6.6], fov: 50 },
+  stage: { eye: [0, 3.25, 1.2], target: [0, 4.64, -12.72], fov: 55 },
   screen: { eye: [0, 4.65, -6.75], target: screen.position, fov: 54 },
   award: { eye: [0, 2.61, -3.9], target: [0, 2.05, -7.95], fov: 45 },
   presenters: { eye: [7.95, 3.95, -3.5], target: [3.75, 2.72, -10.9], fov: 50 },
