@@ -30,9 +30,10 @@ export const awardCategories = finalCategories.map(({ name, kind, options }, ind
   index, name, kind, description: descriptions[kind], accent: palette[kind], trophy: 'resenha-2026',
   presenterSlot: index % 2, sequence: phases.slice(3, 11),
   nominees: options.map((title, entry) => {
-    const art = finalistPortrait(title)?.image ?? (gameArt[title] ? '/assets/votacao/games/' + gameArt[title] + '.webp' : null)
+    const portrait = finalistPortrait(title)
+    const art = portrait?.image ?? (gameArt[title] ? '/assets/votacao/games/' + gameArt[title] + '.webp' : null)
     const media = gifPreviews[title] ?? null
-    return { entry, name: title, art, media, initials: finalistMonogram(title),
+    return { entry, name: title, art, crop: portrait?.ceremonyCrop, media, initials: finalistMonogram(title),
       strip: media?.endsWith('.gif') ? '/assets/live/ceremony/gif-' + (entry + 1) + '.webp' : null,
       frameCount: stripFrames[entry + 1] ?? 1 }
   }),

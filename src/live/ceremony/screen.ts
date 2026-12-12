@@ -78,6 +78,9 @@ export class CeremonyArt {
     if (picture && nominee.strip) {
       const i = Math.floor(time / 130) % nominee.frameCount
       ctx.drawImage(picture, i % 6 * 200, Math.floor(i / 6) * 142, 200, 142, x, y + 8, width, height - 16)
+    } else if (picture && nominee.crop) {
+      const crop = nominee.crop
+      ctx.drawImage(picture, crop.x, crop.y, crop.width, crop.height, x, y, width, height)
     } else if (picture) cover(ctx, picture, picture.naturalWidth, picture.naturalHeight, x, y, width, height)
     else {
       ctx.fillStyle = '#e9c18b'
