@@ -4,7 +4,8 @@ import { liveStore, type Seat } from '../state'
 import { actor } from './actor'
 import { showStore } from '../show/showState'
 import { type AvatarPose, poseAt, type TimedPose } from './interpolation'
-import { floorHeight, liveSocketPath, move, scheduleTicks, canTraverse, wrapAngle } from './rules.mjs'
+import { floorHeight, liveSocketPath, scheduleTicks, canTraverse, wrapAngle } from './rules.mjs'
+import { replayMovement, type TimedInput } from './prediction'
 import type { Ack, ActorAnimation, CharacterId, ClientEvents, Frame, ReactionId, Person, Role, Roster, ServerEvents, SharedCommand, SharedPresentation, Welcome } from './protocol'
 
 type Status = 'connecting' | 'online' | 'reconnecting' | 'auth' | 'full' | 'closed'
@@ -24,8 +25,9 @@ const idleAnimation: ActorAnimation = { clip: 'Idle', at: 0, speed: 1 }
 const copies = new Map<string, TimedPose[]>()
 const noPoses: readonly TimedPose[] = []
 let remoteIds = new Set<string>()
-const input = { forward: 0, strafe: 0, yaw: 0 }
-const sent = new Map<number, typeof input>()
+const input: TimedInput = { forward: 0, strafe: 0, yaw: 0, at: 0 }
+const sent = new Map<number, TimedInput>()
+let simulatedAt = 0
 let socket: Socket<ServerEvents, ClientEvents> | undefined
 let stopInputs: (() => void) | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined
@@ -74,6 +76,7 @@ function snap(position: readonly [number, number, number], yaw: number) {
   actor.position[1] = position[1]
   actor.position[2] = position[2]
   actor.yaw = yaw
+  actor.heading = yaw
   correction = null
 }
 
@@ -158,12 +161,13 @@ function acceptFrame(frame: Frame, forced = false) {
       if (forced) snap([x / 1000, y / 1000, z / 1000], yaw / 1000)
       if (liveStore.getState().seated) continue
       const predicted: [number, number, number] = [x / 1000, y / 1000, z / 1000]
-      const last = sent.get(seq)
-      const age = Math.max(0, Math.min((roomTime() - frame.at) / 1000, 0.17))
-      if (last && (last.forward === input.forward && last.strafe === input.strafe)) {
-        move(predicted, last, age, liveStore.getState().seats, canPresent(), inRehearsal())
+      const acknowledged = sent.get(seq)
+      if (acknowledged && !forced) {
+        replayMovement(predicted, acknowledged, sent.values(), input, simulatedAt,
+          liveStore.getState().seats, canPresent(), inRehearsal())
       }
-      correction = predicted
+      const [localX, localY, localZ] = actor.position
+      correction = [predicted[0] - localX, predicted[1] - localY, predicted[2] - localZ]
     } else if (remoteIds.has(id)) {
       const buffer = copies.get(id) ?? []
       if (buffer.at(-1)?.at === frame.at) buffer[buffer.length - 1] = { at: frame.at, value: pose }
@@ -202,7 +206,8 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   sent.clear()
   seq = 0
   rtt = 60
-  Object.assign(input, { strafe: 0, forward: 0, yaw: 0 })
+  simulatedAt = performance.now()
+  Object.assign(input, { strafe: 0, forward: 0, yaw: 0, at: simulatedAt })
   seedClock(welcome.frame.at)
   connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null, available: welcome.available ?? [], animation: null })
   applyRoster(welcome.roster)
@@ -214,7 +219,7 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   input.yaw = actor.yaw
   stopInputs = scheduleTicks(welcome.hz, () => {
     if (!connection.connected) return
-    const current = { ...input, yaw: wrapAngle(input.yaw) }
+    const current = { ...input, yaw: wrapAngle(input.yaw), at: performance.now() }
     seq++
     sent.set(seq, current)
     sent.delete(seq - 60)
@@ -312,24 +317,29 @@ export function retryRoom() {
 }
 
 export function setMovement(forward: number, strafe: number, yaw: number) {
-  Object.assign(input, { forward, strafe, yaw })
+  simulatedAt = performance.now()
+  if (input.forward !== forward || input.strafe !== strafe || input.yaw !== yaw) {
+    Object.assign(input, { forward, strafe, yaw, at: simulatedAt })
+  }
 }
 
 export function correctPosition(delta: number) {
   if (!correction || !canWalk() || liveStore.getState().seated) return
   const { position } = actor
-  const [x, y, z] = correction
-  const horizontal = Math.hypot(position[0] - x, position[2] - z)
-  if (horizontal > 1.05 || Math.abs(position[1] - y) > 0.25) {
-    snap(correction, actor.yaw)
-  } else if (horizontal > 0.12) {
-    const weight = 1 - Math.exp(-delta * 7)
-    const nx = position[0] + (x - position[0]) * weight
-    const nz = position[2] + (z - position[2]) * weight
+  const [dx, dy, dz] = correction
+  const horizontal = Math.hypot(dx, dz)
+  if (horizontal > 1.2 || Math.abs(dy) > 0.25) {
+    snap([position[0] + dx, position[1] + dy, position[2] + dz], actor.yaw)
+  } else if (horizontal > 0.025) {
+    const weight = 1 - Math.exp(-delta * 9)
+    const nx = position[0] + dx * weight
+    const nz = position[2] + dz * weight
     if (canTraverse(nx, nz, position[1], liveStore.getState().seats, canPresent(), inRehearsal())) {
       position[0] = nx
       position[1] = floorHeight(nx, nz)
       position[2] = nz
+      correction[0] -= dx * weight
+      correction[2] -= dz * weight
     }
   }
 }

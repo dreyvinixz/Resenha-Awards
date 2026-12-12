@@ -64,7 +64,7 @@ export function canTraverse(x, z, height, seats, privileged = false, rehearsal =
 export function move(position, { forward, strafe, yaw }, dt, seats, privileged = false, rehearsal = false) {
   if ((!forward && !strafe) || dt <= 0) return false
   const steps = Math.ceil(dt * 90)
-  const distance = dt * playerSpeed / (Math.hypot(forward, strafe) * steps)
+  const distance = dt * playerSpeed / (Math.max(1, Math.hypot(forward, strafe)) * steps)
   const dx = (strafe * Math.cos(yaw) - forward * Math.sin(yaw)) * distance
   const dz = (-strafe * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
   const [oldX, , oldZ] = position

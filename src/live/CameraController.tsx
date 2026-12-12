@@ -177,8 +177,13 @@ export function CameraController() {
       camera.fov = MathUtils.lerp(w.fov, fov, eased)
       camera.updateProjectionMatrix()
     } else {
-      camera.position.lerp(w.desired, 1 - Math.exp(-dt * (mode === 'first' ? 26 : 14)))
-      camera.quaternion.slerp(w.rotator.quaternion, 1 - Math.exp(-dt * 26))
+      if (mode === 'first' && !transition) {
+        camera.position.lerp(w.desired, 1 - Math.exp(-dt * 30))
+        camera.quaternion.copy(w.rotator.quaternion)
+      } else {
+        camera.position.lerp(w.desired, 1 - Math.exp(-dt * 20))
+        camera.quaternion.slerp(w.rotator.quaternion, 1 - Math.exp(-dt * 26))
+      }
       if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() }
     }
   }, -1)

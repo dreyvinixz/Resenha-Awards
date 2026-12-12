@@ -25,7 +25,7 @@ export function PlayerController() {
     const clear = () => { pressed.clear(); clearTouchMovement(); drag = null }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey
-        || (event.target instanceof HTMLElement && event.target.closest('button, a, select, input, textarea, summary'))) return
+        || (event.target instanceof HTMLElement && event.target.closest('select, input, textarea, [contenteditable="true"]'))) return
       if (!event.repeat && /^[1-3]$/.test(event.key)) {
         direct({ type: 'camera', value: cameraModes[Number(event.key) - 1] })
       }
@@ -37,12 +37,12 @@ export function PlayerController() {
       if (event.code === 'KeyE' && !event.repeat) interactWithSeat()
     }
     const onKeyUp = (event: KeyboardEvent) => { pressed.delete(event.code) }
-    const look = (dx: number, dy: number) => {
+    const look = (dx: number, dy: number, sensitivity = 0.00255) => {
       if (!active()) return
       const seat = liveStore.getState().seated
-      actor.yaw -= dx * 0.00255
+      actor.yaw -= dx * sensitivity
       if (seat) actor.yaw = MathUtils.clamp(actor.yaw, seat.yaw - 1.35, seat.yaw + 1.35)
-      actor.pitch = MathUtils.clamp(actor.pitch - dy * 0.00255, -0.92, 0.75)
+      actor.pitch = MathUtils.clamp(actor.pitch - dy * sensitivity, -0.92, 0.75)
     }
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0 || drag !== null || !active()) return
@@ -59,7 +59,8 @@ export function PlayerController() {
     const onPointerMove = (event: PointerEvent) => {
       if (document.pointerLockElement === canvas) look(event.movementX, event.movementY)
       else if (drag === event.pointerId) {
-        look(event.clientX - lastX, event.clientY - lastY)
+        const sensitivity = event.pointerType === 'touch' ? 0.004 : undefined
+        look(event.clientX - lastX, event.clientY - lastY, sensitivity)
         lastX = event.clientX
         lastY = event.clientY
       }
@@ -72,6 +73,8 @@ export function PlayerController() {
     canvas.tabIndex = 0
     canvas.setAttribute('aria-label', 'Cena tridimensional do auditório')
     canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointercancel', onPointerUp)
     canvas.addEventListener('lostpointercapture', onPointerUp)
     document.addEventListener('pointerlockchange', onLock)
     window.addEventListener('pointermove', onPointerMove)
@@ -82,6 +85,8 @@ export function PlayerController() {
       unsubscribe()
       if (document.pointerLockElement === canvas) document.exitPointerLock()
       canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointercancel', onPointerUp)
       canvas.removeEventListener('lostpointercapture', onPointerUp)
       document.removeEventListener('pointerlockchange', onLock)
       window.removeEventListener('pointermove', onPointerMove)
@@ -95,7 +100,7 @@ export function PlayerController() {
   useFrame((_, delta) => {
     const { position } = actor
     const { show, seated, seats, nearby } = liveStore.getState()
-    const dt = Math.min(delta, 0.075)
+    const dt = Math.min(delta, 0.15)
     const transition = connectionStore.getState().animation
     const standingUp = transition?.clip === 'StandUp' && roomTime() < (transition.until ?? 0)
     const active = canWalk() && show.camera !== 'official' && !standingUp && !inHandoff(roomTime())
@@ -109,9 +114,12 @@ export function PlayerController() {
     setMovement(forward, strafe, actor.yaw)
     let moving = false
     if (forward || strafe) {
+      const [oldX, , oldZ] = position
       moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats, canPresent(), inRehearsal())
+      if (moving) actor.heading = Math.atan2(oldX - position[0], oldZ - position[2])
     }
     correctPosition(dt)
+    actor.walking = moving
     actor.moving = MathUtils.damp(actor.moving, moving ? 1 : 0, 12, dt)
     actor.gait += dt * 11 * actor.moving
     const candidate = active && !seated ? nearestSeat(seats, position[0], position[2]) ?? null : null

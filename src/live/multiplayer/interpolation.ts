@@ -4,7 +4,7 @@ import { wrapAngle } from './rules.mjs'
 export interface TimedPose { at: number; value: Pose }
 export interface AvatarPose {
   x: number; y: number; z: number
-  yaw: number; moving: number; seated: boolean
+  yaw: number; heading?: number; moving: number; seated: boolean
   visible: boolean
 }
 
@@ -29,5 +29,9 @@ export function poseAt(samples: readonly TimedPose[], at: number, out: AvatarPos
   const firstMoving = Number(a[5] === 1)
   out.moving = firstMoving + (Number(b[5] === 1) - firstMoving) * t
   out.seated = a[5] === 2
+  const dx = b[1] - a[1]
+  const dz = b[3] - a[3]
+  if (!out.seated && out.moving > 0.15 && (dx || dz)) out.heading = Math.atan2(-dx, -dz)
+  else if (out.moving <= 0.15 || out.seated) out.heading = undefined
   out.visible = true
 }
