@@ -30,7 +30,7 @@ export function stageAccess(state, actor) {
       && ['invitation', 'trophy', 'speech', 'reveal'].includes(state.phase)) }
 }
 
-export function newCeremony(officialResults = null) {
+export function newCeremony(officialResults = null, presenterCast = () => [null, null]) {
   let cast = new Map()
 
   function enter(state, phase, at, lookup) {
@@ -41,7 +41,10 @@ export function newCeremony(officialResults = null) {
     }
     if (phase === 'entrance') {
       next.entry = true
-      next.lift = { id: randomUUID(), at, slots: state.presenters.map((id, index) => {
+      const configured = presenterCast()
+      next.presenters = state.presenters.map((id, index) =>
+        id ?? (state.presenters.includes(configured[index]) ? null : configured[index]))
+      next.lift = { id: randomUUID(), at, slots: next.presenters.map((id, index) => {
         const actor = id ? lookup(id) : null
         if (connected(actor) && actor.role === 'Presenter') {
           return { id, avatar: liftAvatars.includes(actor.avatar) ? actor.avatar : liftAvatars[index] }
@@ -89,7 +92,7 @@ export function newCeremony(officialResults = null) {
         cast = new Map()
         return { scene: true, state: {
           id: randomUUID(), mode: req.mode ?? 'rehearsal', phase: 'reception', category: 0, enteredAt: at, pausedAt: null,
-          presenters: [null, null], entry: false, winner: null, trophy: holder('stage', null, at),
+          presenters: presenterCast(), entry: false, winner: null, trophy: holder('stage', null, at),
           card: 0, cardMs: 4200, cardOrder: [], gesture: null, collective: null,
         } }
       case 'finish':

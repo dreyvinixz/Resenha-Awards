@@ -142,8 +142,8 @@ function transport(program, command, at) {
   return { ...program, media: { ...program.media, [channel]: next } }
 }
 
-export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, officialResults = null, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
-  const ceremony = newCeremony(officialResults)
+export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, officialResults = null, clock = Date.now, lead = leadMs, actorById = () => undefined, presenterCast }) {
+  const ceremony = newCeremony(officialResults, presenterCast)
   let pausedTracks = []
   let program = initial(clock())
   if (isYouTubeId(startupYouTubeId)) {

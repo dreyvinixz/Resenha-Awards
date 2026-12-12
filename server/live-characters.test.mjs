@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { audienceAvatars, clips, characters, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { characterAccess } from './live-characters.mjs'
-import { discordCookie, eventually, startServer, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
+import { discordCookie, eventually, startServer, testDirector, testParticipant, testPresenter, trackedClient, walkTo } from '../scripts/live/harness.mjs'
 
 test('all pilot and LOD GLBs include the compatible skin and authored clips', async () => {
   for (const def of Object.values(characters)) {
@@ -61,6 +62,47 @@ test('two Presenters receive exclusive microphone avatars and retain them on rec
   const restored = await first.connect()
   assert.equal(restored.self, a.self)
   assert.equal(avatar(restored, a.self), 'presenter1')
+})
+
+test('a configured presenter alias keeps one identity, outfit and ceremony slot', async t => {
+  const primary = '123456789012345674'
+  const alias = '123456789012345675'
+  const { base, close } = await startServer({
+    RESENHA_LIVE_PRESENTERS: testPresenter + ',' + primary,
+    RESENHA_LIVE_PRESENTER_ALIASES: alias + '=' + primary + ',' + testParticipant + '=' + testDirector,
+    RESENHA_LIVE_PRESENTER_CAST: testPresenter + ',' + primary,
+    RESENHA_LIVE_CHARACTER_BINDINGS: testPresenter + '=presenter1,' + primary + '=presenter2',
+  })
+  t.after(close)
+  const main = trackedClient(base, discordCookie(primary))
+  const first = trackedClient(base, discordCookie(testPresenter))
+  const alternative = trackedClient(base, discordCookie(alias))
+  const audience = trackedClient(base, discordCookie(testParticipant))
+  const director = trackedClient(base, discordCookie(testDirector), { auth: { mode: 'control' } }).client
+  t.after(() => { [main, first, alternative, audience].forEach(actor => actor.client.disconnect()); director.disconnect() })
+  const b = await main.connect()
+  const a = await first.connect()
+  const alternate = await alternative.connect()
+  assert.equal(b.role, 'Presenter')
+  assert.equal(alternate.role, 'Presenter')
+  assert.equal(alternate.self, b.self)
+  assert.equal(alternate.roster.people.filter(person => person.role === 'Presenter').length, 2)
+  assert.equal(alternate.roster.people.find(person => person.id === a.self).avatar, 'presenter1')
+  assert.equal(alternate.roster.people.find(person => person.id === b.self).avatar, 'presenter2')
+  assert.equal((await audience.connect()).role, 'Participant')
+  await eventually(() => !main.client.connected, 'main session stayed open after alias took over')
+
+  let desk
+  director.on('show:welcome', message => { desk = message.desk })
+  director.on('show:desk', message => { desk = message })
+  director.connect()
+  await eventually(() => desk, 'director welcome missing')
+  const result = await director.timeout(2000).emitWithAck('show:command', {
+    id: randomUUID(), revision: desk.revision, action: 'ceremony', op: 'start',
+  })
+  assert.equal(result.ok, true, result.code)
+  await eventually(() => desk.program.ceremony, 'ceremony did not start')
+  assert.deepEqual(desk.program.ceremony.presenters, [a.self, b.self])
 })
 
 test('real actors synchronize authoritative selection, seated reactions, late join, reconnect and stage gestures', async t => {

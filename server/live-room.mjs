@@ -50,6 +50,15 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   const directorGuest = guestsEnabled && env.RESENHA_LIVE_GUEST_DIRECTOR_FIRST === 'true'
   const directors = idList(env.RESENHA_LIVE_DIRECTORS)
   const presenters = idList(env.RESENHA_LIVE_PRESENTERS)
+  const aliases = new Map()
+  for (const pair of (env.RESENHA_LIVE_PRESENTER_ALIASES || '').split(',')) {
+    const [alias, primary, extra] = pair.trim().split('=')
+    if (extra === undefined && /^\d{17,20}$/.test(alias) && alias !== primary
+      && !directors.has(alias) && !directors.has(primary) && !presenters.has(alias) && presenters.has(primary)) {
+      aliases.set(alias, primary)
+    }
+  }
+  const [castA, castB] = (env.RESENHA_LIVE_PRESENTER_CAST || '').split(',').map(id => id.trim())
   const guests = new Map()
   const participants = new Map()
   const seats = createSeats()
@@ -68,6 +77,10 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
 
   const show = createShowControl({
     officialResults,
+    presenterCast: () => [castA, castB === castA ? undefined : castB].map(id => {
+      const person = presenters.has(id) && participants.get('discord:' + id)
+      return person?.role === 'Presenter' && person.socket ? person.id : null
+    }),
     startupYouTubeId: env.RESENHA_LIVE_STARTUP_YOUTUBE_ID,
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
@@ -106,8 +119,9 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   function identity(req) {
     const member = session(req)
     if (member && /^\d{17,20}$/.test(member.id) && Number.isFinite(member.exp)) {
-      const role = directors.has(member.id) ? 'Director' : presenters.has(member.id) ? 'Presenter' : 'Participant'
-      if (role !== 'Participant') return { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
+      const primary = aliases.get(member.id) ?? member.id
+      const role = directors.has(member.id) ? 'Director' : presenters.has(primary) ? 'Presenter' : 'Participant'
+      if (role !== 'Participant') return { key: `discord:${primary}`, name: safeName(member.name), exp: member.exp, role }
       const local = canLocalDirect(req) ? tickets.read(req, 'director') : null
       return local ?? { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
     }
