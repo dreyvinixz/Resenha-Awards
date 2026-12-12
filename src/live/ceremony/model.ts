@@ -1,3 +1,4 @@
+import type { liftAvatars } from './lift.mjs'
 import type { phases } from './catalog.mjs'
 
 export type Phase = typeof phases[number]
@@ -5,6 +6,7 @@ export type Invitation = 'offered' | 'offline' | 'none' | 'accepted' | 'declined
 export interface Ceremony {
   mode?: 'rehearsal' | 'official'
   id: string; phase: Phase; enteredAt: number; category: number; pausedAt: number | null
+  lift?: { id: string; at: number; slots: Array<{ id: string | null; avatar: typeof liftAvatars[number] } | null> } | null
   presenters: [string | null, string | null]; entry: boolean; card: number; cardMs: number; cardOrder: number[]
   winner: { nominee: number; actorId: string | null; invite: Invitation; revealAt: number } | null
   trophy: { status: 'stage' | 'host' | 'winner'; id: string | null; at: number; from?: string }

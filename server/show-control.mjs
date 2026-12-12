@@ -106,7 +106,7 @@ function ceremonyProgram(program, state, at) {
   const cues = {
     ...base, id: 'ceremony-' + phase, name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase], tracks, duration: undefined,
     panorama: cueLooks[base.id],
-    camera: phase === 'trophy' || phase === 'speech' ? 'award' : base.camera,
+    camera: phase === 'trophy' || phase === 'speech' ? 'award' : phase === 'entrance' ? 'stage' : base.camera,
     effect: phase === 'reveal' ? 'confetti' : base.effect,
   }
   const next = cueProgram(program, cues, at)

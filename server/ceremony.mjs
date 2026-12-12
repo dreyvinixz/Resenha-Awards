@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { awardCategories, awardMarks, nearAwardMark, phases } from '../src/live/ceremony/catalog.mjs'
+import { liftAvatars } from '../src/live/ceremony/lift.mjs'
 import { marks } from '../src/live/show/catalog.mjs'
 
 const safeRepeat = new Set(['reception', 'opening', 'entrance', 'category', 'nominees', 'suspense', 'intermission', 'closing'])
@@ -33,12 +34,21 @@ export function newCeremony(officialResults = null) {
   let cast = new Map()
 
   function enter(state, phase, at, lookup) {
-    let next = { ...state, phase, enteredAt: at }
+    let next = { ...state, phase, enteredAt: at, lift: null }
     if (phase === 'category') {
       next = { ...next, category: state.phase === 'intermission' ? nextCategory(state) : 0,
         winner: null, card: 0, cardOrder: [], trophy: holder('stage', null, at), gesture: null }
     }
-    if (phase === 'entrance') next.entry = true
+    if (phase === 'entrance') {
+      next.entry = true
+      next.lift = { id: randomUUID(), at, slots: state.presenters.map((id, index) => {
+        const actor = id ? lookup(id) : null
+        if (connected(actor) && actor.role === 'Presenter') {
+          return { id, avatar: liftAvatars.includes(actor.avatar) ? actor.avatar : liftAvatars[index] }
+        }
+        return state.mode === 'official' ? null : { id: null, avatar: liftAvatars[index] }
+      }) }
+    }
     if (phase === 'nominees') next.card = 0
     if (phase === 'reveal') {
       const nominee = selectedNominee(state)
@@ -87,7 +97,8 @@ export function newCeremony(officialResults = null) {
       case 'pause':
         return canAct(state) ? { state: { ...state, pausedAt: at, collective: null }, pause: true } : 'CEREMONY_STATE'
       case 'resume':
-        return state?.pausedAt ? { state: { ...state, pausedAt: null, enteredAt: state.enteredAt + at - state.pausedAt },
+        return state?.pausedAt ? { state: { ...state, pausedAt: null, enteredAt: state.enteredAt + at - state.pausedAt,
+          lift: state.lift ? { ...state.lift, at: state.lift.at + at - state.pausedAt } : null },
           resume: at - state.pausedAt } : 'CEREMONY_STATE'
     }
     if (!canAct(state)) return 'CEREMONY_STATE'
@@ -100,6 +111,7 @@ export function newCeremony(officialResults = null) {
         return enter(state, phase, at, lookup)
       }
       case 'repeat':
+        if (state.phase === 'entrance') return enter(state, 'entrance', at, lookup)
         return safeRepeat.has(state.phase) ? { scene: true, state: { ...state, enteredAt: at } } : 'CEREMONY_STATE'
       case 'skip':
         if (!regularCategory(state) || phases.indexOf(state.phase) < 3 || !validCategory(req.category)) return 'BAD_CEREMONY'

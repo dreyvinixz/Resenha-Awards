@@ -59,7 +59,7 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
     <div className="desk-group">
       <button type="button" disabled={busy} onClick={() => action({ op: state.pausedAt ? 'resume' : 'pause' })}>{state.pausedAt ? 'Retomar cerimônia' : 'Pausar cerimônia'}</button>
       {['reception','opening','entrance','category','nominees','suspense','intermission','closing'].includes(state.phase)
-        && <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'repeat' })}>Repetir cena</button>}
+        && <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'repeat' })}>{state.phase === 'entrance' ? 'Repetir entrada' : 'Repetir cena'}</button>}
       <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'applause' })}>Aplauso coletivo</button>
       {state.phase === 'closing' && <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>{official ? 'Encerrar cerimônia' : 'Sair do ensaio'}</button>}
       {['category','nominees','suspense','reveal','invitation','trophy','speech','return','intermission'].includes(state.phase) && <>

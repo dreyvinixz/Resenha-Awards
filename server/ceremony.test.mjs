@@ -7,6 +7,7 @@ import { createShowControl } from './show-control.mjs'
 import { stageAccess } from './ceremony.mjs'
 import { createBallotStore } from '../storage.js'
 import { finalCategories } from '../src/finalBallot.js'
+import { liftElapsed, liftMarks, liftOffset, liftRiseMs, ridingLift } from '../src/live/ceremony/lift.mjs'
 import { awardCategories, awardMarks } from '../src/live/ceremony/catalog.mjs'
 import { canTraverse, createSeats } from '../src/live/multiplayer/rules.mjs'
 import { discordCookie, eventually, startServer, testDirector, testParticipant, testPresenter, trackedClient } from '../scripts/live/harness.mjs'
@@ -52,6 +53,32 @@ test('runs all 15 finalist categories in order through manual TAKE, from recepti
   assert.equal(c.post('advance'), 'CEREMONY_STATE')
   assert.equal(c.post('finish'), null)
   assert.equal(c.state(), null)
+})
+
+test('presenter entrance issues two rehearsal slots and resumes the same lift after a pause', () => {
+  const c = suite()
+  assert.equal(c.post('start'), null)
+  assert.equal(c.post('presenter', { slot: 0, actorId: c.host.id }), null)
+  c.go()
+  c.go()
+  const started = c.state().lift
+  assert.deepEqual(started.slots, [{ id: c.host.id, avatar: 'presenter1' }, { id: null, avatar: 'presenter2' }])
+  assert.equal(c.show.audience().program.camera.shot, 'stage')
+  assert.equal(ridingLift(c.state(), c.host.id, started.at), 0)
+  assert.equal(ridingLift(c.state(), c.winner.id, started.at), -1)
+  assert.ok(liftOffset(0) < liftOffset(1500))
+  assert.equal(liftOffset(liftRiseMs), 0)
+  c.changeClock(1400)
+  assert.equal(c.post('pause'), null)
+  c.changeClock(5000)
+  assert.equal(liftElapsed(started, c.state().pausedAt, started.at + 6400), 1400)
+  assert.equal(c.post('resume'), null)
+  assert.equal(c.state().lift.id, started.id)
+  assert.equal(c.state().lift.at, started.at + 5000)
+  assert.equal(c.post('repeat'), null)
+  assert.notEqual(c.state().lift.id, started.id)
+  c.go()
+  assert.equal(c.state().lift, null)
 })
 
 test('private casting, stage rights, pause and restart protect the reveal and category flow', () => {
@@ -191,7 +218,16 @@ test('Socket.IO reveals a seeded official ballot only after TAKE and restores Pr
   assert.equal(desk.officialAvailable, true)
   await post('start', { mode: 'official' })
   await post('presenter', { slot: 0, actorId: h.self })
-  for (let i = 0; i < 3; i++) await post('advance')
+  await post('advance')
+  await post('advance')
+  assert.equal(desk.program.ceremony.lift.slots[0].id, h.self)
+  assert.equal(desk.program.ceremony.lift.slots[1], null)
+  await eventually(() => {
+    const pose = audience.read.frame?.poses.find(p => p[0] === h.self)
+    return pose && pose[1] === Math.round(liftMarks[0].x * 1000)
+      && pose[2] === Math.round(liftMarks[0].y * 1000) && pose[3] === Math.round(liftMarks[0].z * 1000)
+  }, 'presenter was not staged at the lift')
+  await post('advance')
   await post('cast', { category: 0, nominee: 1, actorId: a.self })
   assert.equal(audience.read.presentation.ceremony?.winner, null)
   assert.deepEqual(desk.ceremony.eligible, [1])

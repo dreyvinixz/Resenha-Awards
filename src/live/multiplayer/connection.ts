@@ -1,3 +1,4 @@
+import { liftMarks, liftYaw, ridingLift } from '../ceremony/lift.mjs'
 import { io, type Socket } from 'socket.io-client'
 import { createStore } from 'zustand/vanilla'
 import { liveStore, type Seat } from '../state'
@@ -66,9 +67,10 @@ export function canPresent() {
       && ['reveal', 'invitation', 'trophy', 'speech'].includes(state.phase))
 }
 export function inHandoff(now: number) {
-  const trophy = showStore.getState().program?.ceremony?.trophy
+  const ceremony = showStore.getState().program?.ceremony
+  const trophy = ceremony?.trophy
   const self = connectionStore.getState().self
-  return Boolean(trophy?.status === 'winner' && (trophy.id === self || trophy.from === self) && now - trophy.at < 900)
+  return ridingLift(ceremony, self, now) >= 0 || Boolean(trophy?.status === 'winner' && (trophy.id === self || trophy.from === self) && now - trophy.at < 900)
 }
 
 function snap(position: readonly [number, number, number], yaw: number) {
@@ -122,6 +124,16 @@ export function applyShow(show: SharedPresentation, reset = false) {
   showVersion = show.version
   showStore.setState(state => ({ program: show, pending: state.pending && state.pending.version > show.version ? state.pending : null }))
   const current = liveStore.getState().show
+  const self = connectionStore.getState().self
+  const lift = show.ceremony?.lift
+  const slot = lift && lift.id !== shown?.ceremony?.lift?.id
+    ? ridingLift(show.ceremony, self, Math.max(lift.at, roomTime())) : -1
+  if (slot >= 0) {
+    const mark = liftMarks[slot]
+    snap([mark.x, mark.y, mark.z], liftYaw)
+    liveStore.setState({ seated: null, nearby: null })
+    correction = null
+  }
   const cue = !reset && shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
   shown = show
   liveStore.setState({ show: { ...current, slide: show.slide, lighting: {

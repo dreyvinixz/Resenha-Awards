@@ -1,5 +1,6 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
+import { liftMarks, liftYaw, ridingLift } from '../src/live/ceremony/lift.mjs'
 import { stageAccess } from './ceremony.mjs'
 import { createShowControl } from './show-control.mjs'
 import { ceremonyMotion, characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
@@ -58,6 +59,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   let tick = 0
   let stateVersion = 0
   let stopTick
+  let stagedLift
   const io = new Server(http, {
     path: liveSocketPath, serveClient: false, transports: ['websocket'],
     pingInterval: 10000, pingTimeout: 5000, connectTimeout: 8000, maxHttpBufferSize: 2048,
@@ -69,6 +71,24 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     startupYouTubeId: env.RESENHA_LIVE_STARTUP_YOUTUBE_ID,
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
+      const lift = program.ceremony?.lift
+      if (lift && lift.id !== stagedLift) {
+        stagedLift = lift.id
+        let staged = false
+        lift.slots.forEach((slot, index) => {
+          const p = slot?.id && Array.from(participants.values()).find(person => person.id === slot.id)
+          if (!p || p.role !== 'Presenter') return
+          release(p)
+          const mark = liftMarks[index]
+          p.position = [mark.x, mark.y, mark.z]
+          p.yaw = liftYaw
+          p.jumpAt = 0
+          p.animation = newAnimation(lift.at, 'Idle')
+          publishAnimation(p)
+          staged = true
+        })
+        if (staged) broadcastRoster()
+      }
       io.to(channel).emit('room:show', program)
       io.to(channel).emit('show:preload', preload)
     },
@@ -186,6 +206,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         continue
       }
       const priorYaw = p.yaw
+      if (ridingLift(rehearsal, p.id, now) >= 0) continue
       const input = p.input
       const changingSeat = p.animation.seat && p.animation.until > now
       if (input && !changingSeat) {
@@ -307,13 +328,14 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       if (!Number.isSafeInteger(seq) || seq <= (p.input?.seq ?? p.processed) || seq > 1000000000
         || !axis(forward) || !axis(strafe) || !Number.isFinite(yaw) || Math.abs(yaw) > Math.PI + 0.001) return
       p.lastUpdate = Date.now()
+      if (ridingLift(show.ceremonyState(), p.id, p.lastUpdate) >= 0) return
       p.input = { seq, forward, strafe, yaw: wrapAngle(yaw) }
     })
 
     socket.on('room:jump', () => {
       const now = Date.now()
       if (p.seatId || isJumping(p, now) || (p.animation.seat && p.animation.until > now)
-        || inTrophyHandoff(show.ceremonyState(), p, now)) return
+        || inTrophyHandoff(show.ceremonyState(), p, now) || ridingLift(show.ceremonyState(), p.id, now) >= 0) return
       p.jumpAt = now + 70
     })
 

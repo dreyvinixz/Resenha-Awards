@@ -1,11 +1,12 @@
 import { RoundedBox } from '@react-three/drei'
 import { useEffect, useMemo } from 'react'
-import { BufferGeometry, ExtrudeGeometry, Shape, Vector3 } from 'three'
+import { BufferGeometry, ExtrudeGeometry, Path, Shape, Vector3 } from 'three'
 import { screen, stageBack, stageTiers } from './configuration'
 import { series } from './geometry'
 import { StageScreen } from './StageScreen'
 import { StageScenography } from './StageScenography'
 import { StagePanorama } from './StagePanorama'
+import { liftMarks } from './ceremony/lift.mjs'
 import type { LightingAccents } from './lighting/LightingController'
 
 function deckShape(width: number, front: number, radius: number) {
@@ -31,6 +32,11 @@ function Deck({ width, height, front, radius, main, accent }: {
 }) {
   const [surface, lip] = useMemo(() => {
     const shape = deckShape(width, front, radius)
+    liftMarks.forEach(mark => {
+      const hole = new Path()
+      hole.absarc(mark.x, -mark.z, mark.radius, 0, Math.PI * 2, true)
+      shape.holes.push(hole)
+    })
     return [new ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 16 }),
       new BufferGeometry().setFromPoints(shape.getPoints(20).map(p => new Vector3(p.x, p.y, height - 0.055)))]
   }, [front, height, radius, width])

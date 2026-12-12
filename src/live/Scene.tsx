@@ -2,8 +2,9 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { useStore } from 'zustand'
 import { PCFShadowMap } from 'three'
+import { PresenterLifts } from './ceremony/PresenterLifts'
 import { CeremonySet } from './ceremony/SetPieces'
-import { Avatar } from './Avatar'
+import { Avatar, LiftAvatars } from './Avatar'
 import { CameraController } from './CameraController'
 import { qualities } from './configuration'
 import { LightingController } from './lighting/LightingController'
@@ -61,6 +62,8 @@ export default function Scene({ onContextLost, monitor = false }: { onContextLos
     <LightingController />
     <Seating />
     {!monitor && <Avatar />}
+    <PresenterLifts />
+    <LiftAvatars monitor={monitor} />
     <CeremonySet />
     <ShowEffects />
     {!monitor && <PlayerController />}

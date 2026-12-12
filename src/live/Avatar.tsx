@@ -4,7 +4,7 @@ import { useStore } from 'zustand'
 import { CanvasTexture, SRGBColorSpace, type Group, type Mesh, type Sprite } from 'three'
 import { actor } from './multiplayer/actor'
 import { jumpHeight, wrapAngle } from './multiplayer/rules.mjs'
-import { avatarAnimation, avatarTime, connectionStore, remotePose } from './multiplayer/connection'
+import { avatarAnimation, avatarTime, connectionStore, remotePose, roomTime } from './multiplayer/connection'
 import type { AvatarPose } from './multiplayer/interpolation'
 import type { ActorAnimation, CharacterId, Person } from './multiplayer/protocol'
 import { showStore } from './show/showState'
@@ -13,6 +13,7 @@ import { audienceAvatars, characters, seatedHip } from './characters/catalog.mjs
 import { avatarRoots } from './characters/roots'
 import { CharacterAssets, useAnimator, useCharacterModel } from './characters/models'
 import { benchmarkCount, fixtures, type Fixture } from './characters/benchmark'
+import { liftElapsed, liftMarks, liftOffset, liftRiseMs, liftYaw, ridingLift } from './ceremony/lift.mjs'
 import { seatMotion } from './characters/motion'
 
 function nameTexture(name: string) {
@@ -41,8 +42,8 @@ const fallbackIdle: ActorAnimation = { clip: 'Idle', at: 0, speed: 1 }
 const fallbackSeat: ActorAnimation = { clip: 'SeatedIdle', at: 0, speed: 1 }
 const locomotion = new Set(['Idle', 'Walk', 'Turn'])
 
-function AvatarRig({ assets, id, self, person, fixture }: {
-  assets: CharacterAssets; id: CharacterId; self?: string | null; person?: Person; fixture?: Fixture
+function AvatarRig({ assets, id, self, person, fixture, liftIndex, monitorLift = false }: {
+  assets: CharacterAssets; id: CharacterId; self?: string | null; person?: Person; fixture?: Fixture; liftIndex?: number; monitorLift?: boolean
 }) {
   const root = useRef<Group>(null!)
   const fallback = useRef<Group>(null!)
@@ -76,10 +77,13 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     const { show, seated, seats } = liveStore.getState()
     const now = fixture ? performance.now() : avatarTime(Boolean(person))
     const state = fixture?.animation ?? avatarAnimation(person?.id ?? self ?? null, now)
+    const ceremony = showStore.getState().program?.ceremony
+    const lift = ceremony?.lift
+    const slot = liftIndex === undefined ? undefined : lift?.slots[liftIndex]
+    const elapsed = lift && liftIndex !== undefined ? liftElapsed(lift, ceremony.pausedAt, roomTime()) : -1
     const transition = seatMotion(state, now, seats)
     if (person) remotePose(person.id, p)
-    else if (!fixture) {
-      const ceremony = showStore.getState().program?.ceremony
+    else if (!fixture && liftIndex === undefined) {
       const onCeremonyStage = Boolean(self && actor.position[1] >= .95 && (ceremony?.presenters.includes(self) || ceremony?.winner?.actorId === self))
       p.visible = show.camera === 'third' || (show.camera === 'official' && Boolean(seated || transition || onCeremonyStage))
       const [x, y, z] = actor.position
@@ -90,13 +94,19 @@ function AvatarRig({ assets, id, self, person, fixture }: {
       p.moving = actor.moving
     }
 
-    root.current.visible = p.visible
-    if (!p.visible) return
+    if (liftIndex !== undefined) {
+      const mark = liftMarks[liftIndex]
+      p.visible = Boolean(slot && elapsed >= 0 && (!slot.id || elapsed < liftRiseMs || monitorLift))
+      p.x = mark.x; p.y = mark.y + liftOffset(elapsed); p.z = mark.z; p.yaw = liftYaw
+    }
+    const inLift = ridingLift(ceremony, participant ?? null, roomTime()) >= 0
+    root.current.visible = p.visible && !inLift
+    if (!root.current.visible) return
     const sitting = transition?.blend ?? Number(p.seated)
     const floor = transition?.floor ?? (p.seated ? p.y - .47 : p.y)
     root.current.position.set(transition?.x ?? p.x, floor + (def.seated.hip - seatedHip) * sitting, (transition?.z ?? p.z) + (p.seated ? def.seated.offsetZ : 0))
     const rotation = root.current.rotation
-    if (p.seated || transition || fixture) rotation.y = p.yaw
+    if (p.seated || transition || fixture || liftIndex !== undefined) rotation.y = p.yaw
     else {
       const heading = p.heading ?? p.yaw
       rotation.y += wrapAngle(heading - rotation.y) * (1 - Math.exp(-delta * 18))
@@ -150,7 +160,7 @@ function AvatarRig({ assets, id, self, person, fixture }: {
     }
   }, -2)
 
-  return <group ref={root} visible={false} name="LiveAvatar">
+  return <group ref={root} visible={false} name={liftIndex === undefined ? "LiveAvatar" : `Apresentador do elevador ${liftIndex + 1}`}>
     {label && <sprite ref={name}>
       <spriteMaterial map={label} color={person?.connected ? '#ffffff' : '#aaa9ba'} transparent depthWrite={false} toneMapped={false} />
     </sprite>}
@@ -186,4 +196,12 @@ export function Avatar() {
     {people.filter(person => person.id !== self).map(person =>
       <AvatarRig key={person.id} assets={assets} person={person} id={person.avatar} />)}
   </>
+}
+
+export function LiftAvatars({ monitor }: { monitor: boolean }) {
+  const slots = useStore(showStore, state => state.program?.ceremony?.lift?.slots)
+  const assets = useMemo(() => new CharacterAssets(), [])
+  useEffect(() => () => assets.dispose(), [assets])
+  return <>{slots?.map((slot, index) => slot &&
+    <AvatarRig key={index + ':' + slot.avatar} assets={assets} liftIndex={index} monitorLift={monitor} id={slot.avatar} />)}</>
 }

@@ -36,4 +36,4 @@ export const marks = /** @type {const} */ ([
   { name: 'Apresentação B', x: 6.2, z: -10.4 },
 ])
 export const nearMark = (x, z, radius = 1.2) => marks.some(mark => Math.hypot(x - mark.x, z - mark.z) < radius)
-export const effectDurations = { confetti: 6500, applause: 3400, smoke: 8000, blackout: 3200, gold: 6200, highlight: 5500 }
+export const effectDurations = { confetti: 6500, applause: 3400, smoke: 4500, blackout: 3200, gold: 6200, highlight: 5500 }
