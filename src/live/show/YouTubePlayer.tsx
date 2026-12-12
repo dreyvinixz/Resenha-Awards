@@ -5,9 +5,8 @@ import './youtube.css'
 import { youtubeEmbed, youtubePermissions, youtubeTitle, youtubeWatch } from './youtube.mjs'
 
 export function YouTubePlayer({ id }: { id: string }) {
-  const label = youtubeTitle(id)
-  return <section className="youtube-player" aria-label={label}>
-    <iframe key={id} title={label} src={youtubeEmbed(id)}
+  return <section className="youtube-player" aria-label={youtubeTitle}>
+    <iframe key={id} title={youtubeTitle} src={youtubeEmbed(id)}
       allow={youtubePermissions} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
     <a href={youtubeWatch(id)} target="_blank" rel="noopener noreferrer">Abrir no YouTube</a>
   </section>

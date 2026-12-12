@@ -1,10 +1,6 @@
-export const gameAwardsStreams = [
-  { id: '2BzzL39yxYU', label: 'The Game Awards 2026 · transmissão principal' },
-  { id: 'JwnIia1VOjw', label: 'The Game Awards 2026 · ASL' },
-]
 export const youtubeEmbed = id => 'https://www.youtube.com/embed/' + id
 export const youtubeWatch = id => 'https://www.youtube.com/watch?v=' + id
-export const youtubeTitle = id => gameAwardsStreams.find(item => item.id === id)?.label ?? 'Transmissão do YouTube'
+export const youtubeTitle = 'Player do YouTube'
 export const youtubePermissions = 'encrypted-media; picture-in-picture; fullscreen'
 export const isYouTubeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value)
 
@@ -19,7 +15,7 @@ export function parseYouTubeId(input) {
   const id = url.hostname === 'youtu.be' ? (!second ? first : null)
     : ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)
       ? first === 'watch' && !second ? url.searchParams.get('v')
-        : (first === 'live' || first === 'embed') && !extra ? second : null
+        : ['live', 'embed', 'shorts'].includes(first) && !extra ? second : null
       : null
   return typeof id === 'string' && isYouTubeId(id) ? id : undefined
 }

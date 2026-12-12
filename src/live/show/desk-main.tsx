@@ -12,7 +12,7 @@ import { assets, channels, effectDurations, screenItems, shots, specialEffects }
 import { cueMap, showCues, type ShowCue } from './cues.mjs'
 import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Program, Shot, Track } from './model'
 import { YouTubePlayer } from './YouTubePlayer'
-import { gameAwardsStreams, parseYouTubeId } from './youtube.mjs'
+import { parseYouTubeId } from './youtube.mjs'
 import { Monitor } from './monitor'
 import { cueLooks, stageLooks } from './panorama-catalog.mjs'
 import { sampleStageCycle } from './stage-cycle.mjs'
@@ -66,9 +66,7 @@ function Fields({ value, update }: { value: Draft; update: (draft: Draft) => voi
         <input type="url" value={youtubeLink} maxLength={250} placeholder="https://www.youtube.com/watch?v=…"
           onChange={event => { setYouTubeLink(event.target.value); set('youtubeId', parseYouTubeId(event.target.value)) }} />
       </label>
-      <div className="desk-group">{gameAwardsStreams.map(item => <button type="button" key={item.id}
-        onClick={() => { setYouTubeLink('https://www.youtube.com/watch?v=' + item.id); set('youtubeId', item.id) }}>{item.label}</button>)}</div>
-      {!value.youtubeId && <small>Selecione uma transmissão ou cole um link válido.</small>}
+      {youtubeLink.trim() && !value.youtubeId && <small>Cole um link válido de um vídeo ou live do YouTube.</small>}
     </div>}
     {value.screen === 'text' && <>
       <label>Título do telão<input type="text" maxLength={65} value={value.copy?.title ?? ''}
@@ -394,7 +392,7 @@ function Desk() {
       <section className="desk-main">
         <div className="desk-monitors">
           <section className="desk-monitor desk-preview">
-            <header><b>PRÉVIA</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseTitle(upcoming) : 'Fim da cerimônia') : cue.name}</h2></header>
+            <header><b>PRÉVIA</b><h2>{livePreview ? 'YouTube' : rehearsal ? (upcoming ? phaseTitle(upcoming) : 'Fim da cerimônia') : cue.name}</h2></header>
             {livePreview && liveId ? <YouTubePlayer id={liveId} />
               : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
               : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
@@ -429,14 +427,12 @@ function Desk() {
           <Fields key={selection} value={draft} update={setDraft} />
         </details>}
         <details className="desk-card desk-disclosure">
-          <summary>YouTube ao vivo</summary>
+          <summary>YouTube</summary>
           <div className="desk-group">
-            <label>Link da transmissão<input type="url" value={liveLink} maxLength={250}
+            <label>Link do vídeo ou da live<input type="url" value={liveLink} maxLength={250}
+              placeholder="Cole um link do YouTube"
               onChange={event => { setLiveLink(event.target.value); setLivePreview(false) }} /></label>
-            {gameAwardsStreams.map(item => <button type="button" key={item.id} onClick={() => {
-              setLiveLink('https://www.youtube.com/watch?v=' + item.id); setLivePreview(true)
-            }}>{item.label}</button>)}
-            <button type="button" disabled={!liveId} onClick={() => setLivePreview(true)}>Preparar no Preview</button>
+            <button type="button" disabled={!liveId} onClick={() => setLivePreview(true)}>Preparar na prévia</button>
             {program?.youtubeId && <button type="button" disabled={busy}
               onClick={() => void send({ action: 'youtube', youtubeId: null })}>Retirar do ar</button>}
           </div>

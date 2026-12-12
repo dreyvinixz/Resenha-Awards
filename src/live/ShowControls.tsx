@@ -85,7 +85,7 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
       <LightingControls state={show.lighting} canDirect={canDirect} />
       <label>Conteúdo do telão
         <select value={show.slide} disabled={!canDirect} onChange={event => sendShared({ key: 'slide', value: event.target.value as Slide })}>
-          {show.slide === 'youtube' && <option value="youtube" disabled>YouTube ao vivo</option>}
+          {show.slide === 'youtube' && <option value="youtube" disabled>YouTube</option>}
           {media.map(key => <option key={key} value={key}>{slides[key]}</option>)}
         </select>
       </label>

@@ -48,7 +48,7 @@ function createSurface(parent: HTMLElement, id: string) {
     mounted = visible
     if (!visible) { element.replaceChildren(); return }
     const frame = document.createElement('iframe')
-    frame.title = youtubeTitle(id)
+    frame.title = youtubeTitle
     frame.allow = 'autoplay; ' + youtubePermissions
     frame.referrerPolicy = 'strict-origin-when-cross-origin'
     frame.allowFullscreen = true

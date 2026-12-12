@@ -76,6 +76,8 @@ test('takes a YouTube source live, rejects raw URLs and clears it when stopped',
   assert.equal(parseYouTubeId('https://www.youtube.com/watch?v=' + id), id)
   assert.equal(parseYouTubeId('https://youtu.be/' + id), id)
   assert.equal(parseYouTubeId('https://www.youtube.com/live/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com/shorts/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com/shorts/' + id + '/extra'), undefined)
   assert.equal(parseYouTubeId('https://www.youtube.com.evil.invalid/watch?v=' + id), undefined)
   const draft = { screen: 'youtube', light: 'presentation', intensity: 1, speed: 1, camera: 'screen',
     tracks: { music: 'theme' }, transition: 'cut', transitionMs: 0, youtubeId: id }
