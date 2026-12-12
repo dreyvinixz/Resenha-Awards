@@ -33,6 +33,8 @@ function votingCodeCookie(req) {
 }
 const discordDestination = value => value === '/votacao/' || value === '/live/' || value === '/live/controle/' ? value : '/indicacoes/';
 const allowEdits = process.env.RESENHA_ALLOW_EDITS === 'true';
+const votingClosed = process.env.RESENHA_VOTING_CLOSED === 'true';
+const closedBallot = {closed:true,error:'A votação final foi encerrada.'};
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4175);
 const json = (res, code, value) => { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(value)); };
@@ -131,6 +133,7 @@ const http = createServer(async (req,res) => {
       return json(res,200,{ok:true});
     }
     if (url.pathname === '/api/votacao/acesso' && req.method === 'POST') {
+      if (votingClosed) return json(res,423,closedBallot);
       const attemptKey = `voting-code:${ip}`;
       if (!attemptAllowed(attemptKey)) return json(res,429,{error:'Muitas tentativas. Aguarde e tente novamente.'});
       let body;
@@ -146,6 +149,7 @@ const http = createServer(async (req,res) => {
       } catch { return json(res,503,{error:'Não foi possível validar o código. Tente novamente.'}); }
     }
     if (url.pathname === '/api/votacao' && ['GET', 'POST'].includes(req.method)) {
+      if (votingClosed && req.method === 'POST') return json(res,423,closedBallot);
       const code = votingCodeCookie(req);
       const member = code === undefined ? session(req) : null;
       let voterHash;
@@ -154,13 +158,14 @@ const http = createServer(async (req,res) => {
       } catch { return json(res,503,{error:'Não foi possível consultar seu acesso.'}); }
       if (!voterHash) {
         if (code !== undefined) setCookie(res,votingCookieName,'',0,'/api/votacao');
+        if (votingClosed) return json(res,200,{closed:true});
         return json(res,401,{error:'Entre com o Discord ou com seu código da votação.'});
       }
       if (req.method === 'GET') {
         try {
           const saved = await store.getBallot(voterHash);
           const ballot = saved && { choices:JSON.parse(saved.selections), updatedAt:saved.updated_at };
-          return json(res,200,{ name:member?.name ?? 'Acesso por código', ballot, allowEdits, byCode:!member });
+          return json(res,200,{ name:member?.name ?? 'Acesso por código', ballot, allowEdits:allowEdits && !votingClosed, byCode:!member, closed:votingClosed });
         } catch { return json(res,503,{error:'Não foi possível consultar sua ficha.'}); }
       }
       let body;

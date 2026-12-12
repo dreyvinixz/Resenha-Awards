@@ -13,6 +13,7 @@ async function requestBallot(options) {
   const response = await fetch('/api/votacao', options);
   if (response.status === 401 && !options) return null;
   const data = await response.json();
+  if (response.status === 423 && data.closed) return data;
   if (!response.ok) throw new Error(data.error || 'Não foi possível acessar a votação.');
   return data;
 }
@@ -161,6 +162,7 @@ function Voting() {
   const selectedCount = finalCategories.filter(({name, options}) => options.includes(choices[name])).length;
   const loginError = new URLSearchParams(location.search).get('login');
   const saved = account?.ballot && !editing;
+  const closed = account?.closed === true;
   const orderedChoices = () => Object.fromEntries(finalCategories.map(({name}) => [name, choices[name]]));
 
   function openAccount(data) {
@@ -188,7 +190,7 @@ function Voting() {
     try {
       const response = await fetch('/api/votacao/acesso', {method:'DELETE'});
       if (!response.ok) throw new Error('Não foi possível sair do acesso por código.');
-      openAccount(null);
+      openAccount(closed ? {closed:true} : null);
     } catch {
       setError('Não foi possível sair do acesso por código. Tente novamente.');
     } finally {
@@ -211,12 +213,13 @@ function Voting() {
     setBusy(true);
     setError('');
     try {
-      const ballot = preview ? { choices:orderedChoices(), updatedAt:new Date().toISOString() } : (await requestBallot({
+      const result = preview ? { ballot:{ choices:orderedChoices(), updatedAt:new Date().toISOString() } } : await requestBallot({
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({choices:orderedChoices()}),
-      })).ballot;
-      setAccount({...account, ballot});
+      });
+      if (result.closed) { openAccount({...account, closed:true, allowEdits:false}); return; }
+      setAccount({...account, ballot:result.ballot});
       setJustSubmitted(true);
       setEditing(false);
       requestAnimationFrame(() => heading.current?.focus());
@@ -240,14 +243,17 @@ function Voting() {
         </div>
         <h1>VOTAÇÃO <br/><em>FINAL.</em></h1>
         <div className="form-intro-rule"/>
-        <p>Escolha um finalista por categoria e confira sua ficha antes de enviar.</p>
+        <p>{closed ? 'A votação final foi encerrada.' : 'Escolha um finalista por categoria e confira sua ficha antes de enviar.'}</p>
         {preview && <p className="ballot-note">Prévia local. Suas escolhas valem só nesta simulação.</p>}
-        {account && !saved && <p className="ballot-count" aria-live="polite">{selectedCount} de {finalCategories.length} categorias preenchidas</p>}
+        {account && !closed && !saved && <p className="ballot-count" aria-live="polite">{selectedCount} de {finalCategories.length} categorias preenchidas</p>}
         {account?.byCode && <button type="button" className="ballot-secondary vote-code-logout" disabled={busy} onClick={leaveCodeAccess}>SAIR DO ACESSO POR CÓDIGO</button>}
         {saved && error && <p className="form-feedback" role="alert">{error}</p>}
       </div>
 
-      {account === undefined ? <section className="nomination-form ballot-form">
+      {closed && !saved ? <section className="nomination-form ballot-form">
+        <h2>Votação encerrada</h2>
+        <a className="form-back" href="/live/">Ir para o auditório</a>
+      </section> : account === undefined ? <section className="nomination-form ballot-form">
         <p role="status">{error || 'Carregando a votação…'}</p>
         {error && <button type="button" className="form-submit" onClick={load}>TENTAR NOVAMENTE</button>}
       </section> : !account ? <VoteAccess onEnter={openAccount} loginError={loginError}/>
