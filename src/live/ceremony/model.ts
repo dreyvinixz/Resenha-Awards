@@ -3,6 +3,7 @@ import type { phases } from './catalog.mjs'
 export type Phase = typeof phases[number]
 export type Invitation = 'offered' | 'offline' | 'none' | 'accepted' | 'declined' | 'skipped'
 export interface Ceremony {
+  mode?: 'rehearsal' | 'official'
   id: string; phase: Phase; enteredAt: number; category: number; pausedAt: number | null
   presenters: [string | null, string | null]; entry: boolean; card: number; cardMs: number; cardOrder: number[]
   winner: { nominee: number; actorId: string | null; invite: Invitation; revealAt: number } | null
@@ -10,10 +11,11 @@ export interface Ceremony {
   gesture: { id: string; clip: 'Speaking' | 'Photo'; at: number } | null
   collective: { at: number; until: number } | null
 }
-export interface Cast { nominee: number; actorId: string | null }
-export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; cast: Cast }
+export interface Cast { nominee: number | null; actorId: string | null }
+export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; cast: Cast; eligible?: number[] }
 export type CeremonyCommand =
- | { op: 'start' | 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' }
+ | { op: 'start'; mode?: 'rehearsal' | 'official' }
+ | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' }
  | { op: 'entry'; enabled: boolean }
  | { op: 'skip'; category: number }
  | { op: 'cast'; category: number; nominee: number; actorId: string | null }

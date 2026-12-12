@@ -92,7 +92,7 @@ function ceremonyProgram(program, state, at) {
   const tracks = music ? { music } : { ambience: 'ceremonyRoom' }
   if (phase === 'opening') tracks.video = 'silent'
   const cues = {
-    ...base, id: 'ceremony-' + phase, name: phaseLabels[phase], tracks, duration: undefined,
+    ...base, id: 'ceremony-' + phase, name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase], tracks, duration: undefined,
     camera: phase === 'trophy' || phase === 'speech' ? 'award' : base.camera,
     effect: phase === 'reveal' ? 'confetti' : base.effect,
   }
@@ -129,8 +129,8 @@ function transport(program, command, at) {
   return { ...program, media: { ...program.media, [channel]: next } }
 }
 
-export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
-  const ceremony = newCeremony()
+export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, officialResults = null, clock = Date.now, lead = leadMs, actorById = () => undefined }) {
+  const ceremony = newCeremony(officialResults)
   let pausedTracks = []
   let program = initial(clock())
   if (isYouTubeId(startupYouTubeId)) program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId }
@@ -146,7 +146,8 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
   const seen = new Map()
 
   const nextCue = () => cueMap.get(queue[queue.indexOf(program.scene.id) + 1])
-  const desk = () => ({ revision, auto, queue, requests, audit, program, pending, ceremony: ceremony.desk(program.ceremony) })
+  const desk = () => ({ revision, auto, queue, requests, audit, program, pending,
+    officialAvailable: Boolean(officialResults), ceremony: ceremony.desk(program.ceremony) })
   const publicPending = () => pending?.ceremony?.winner?.revealAt > clock() ? null : pending
   const preload = () => program.ceremony ? (program.ceremony.phase === 'reception' ? 'opening' : null) : nextCue()?.id ?? null
   const audience = () => ({ program, pending: publicPending(), preload: preload() })

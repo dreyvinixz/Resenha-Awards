@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nominationCategories } from './src/nominationCategories.js';
 import { finalCategories } from './src/finalBallot.js';
+import { tallyFinalBallots } from './src/finalTally.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(root, '.env.local')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -225,5 +226,17 @@ const http = createServer(async (req,res) => {
   if (range) { if (!range[1] && range[2]) start=Math.max(0,size-Number(range[2])); else start=Number(range[1]||0); if (range[1] && range[2]) end=Math.min(Number(range[2]),size-1); if (start>end||start>=size) {res.writeHead(416,{'Content-Range':`bytes */${size}`});return res.end();} status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`; }
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();createReadStream(file,{start,end}).pipe(res);
 });
-const live = attachLiveRoom(http,{session,host});
+let officialResults = null;
+if (votingClosed) {
+  try {
+    const ballots = (await store.list()).map(row => ({choices:JSON.parse(row.selections)}));
+    officialResults = tallyFinalBallots(ballots).map(({counts}) => {
+      const max = Math.max(0, ...counts);
+      return counts.flatMap((count, nominee) => max > 0 && count === max ? [nominee] : []);
+    });
+  } catch {
+    console.error('Apuração da cerimônia indisponível. O modo oficial permanece desabilitado.');
+  }
+}
+const live = attachLiveRoom(http,{session,host,officialResults});
 http.listen(port,host,()=>console.log(`Resenha Awards: http://${host}:${http.address().port}`));

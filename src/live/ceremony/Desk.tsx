@@ -7,18 +7,19 @@ const inviteLabels = {
   offered: 'Convite enviado', offline: 'Vencedor desconectado', none: 'Sem avatar vinculado',
   accepted: 'Convite aceito', declined: 'Convite recusado', skipped: 'Entrega presencial dispensada',
 }
-export function RehearsalDesk({ state, plan, people, busy, send }: {
+export function RehearsalDesk({ state, plan, people, busy, officialAvailable, send }: {
   state?: Ceremony | null; plan?: CeremonyPreview | null; people: Person[]; busy: boolean
+  officialAvailable: boolean
   send: (command: CeremonyCommand) => Promise<boolean>
 }) {
   const [skip, setSkip] = useState(0)
-  const [castName, setCastName] = useState(0)
+  const [castName, setCastName] = useState<number | null>(null)
   const [castActor, setCastActor] = useState('')
   const [card, setCard] = useState(0)
   const [cardSeconds, setCardSeconds] = useState(4.2)
   const [cardOrder, setCardOrder] = useState<number[]>([])
   useEffect(() => {
-    setCastName(plan?.cast.nominee ?? 0)
+    setCastName(plan?.cast.nominee ?? null)
     setCastActor(plan?.cast.actorId ?? '')
   }, [state?.category, plan?.cast.nominee, plan?.cast.actorId])
   useEffect(() => {
@@ -34,10 +35,16 @@ export function RehearsalDesk({ state, plan, people, busy, send }: {
   })
   const action = (request: CeremonyCommand) => { void send(request) }
   if (!state) return <section className="desk-card desk-ceremony">
-    <h2>Ensaio da cerimônia</h2>
-    <button type="button" disabled={busy} onClick={() => action({ op: 'start' })}>Iniciar ensaio</button>
+    <h2>Cerimônia</h2>
+    <div className="desk-group">
+      <button type="button" disabled={busy || !officialAvailable} onClick={() => action({ op: 'start', mode: 'official' })}>Iniciar cerimônia oficial</button>
+      <button type="button" disabled={busy} onClick={() => action({ op: 'start' })}>Iniciar ensaio</button>
+    </div>
+    {!officialAvailable && <small>Apuração oficial indisponível. A votação precisa estar encerrada.</small>}
   </section>
   const category = awardCategories[state.category]
+  const official = state.mode === 'official'
+  const shortlist = official ? category.nominees.filter(item => plan?.eligible?.includes(item.entry)) : category.nominees
   const nominee = state.winner ? category.nominees[state.winner.nominee] : null
   const castOpen = ['category','nominees','suspense'].includes(state.phase)
   const presenterPool = people.filter(person => person.role === 'Presenter' && person.connected)
@@ -46,15 +53,15 @@ export function RehearsalDesk({ state, plan, people, busy, send }: {
   const holder = state.trophy.id ? people.find(person => person.id === state.trophy.id)?.name ?? 'avatar desconectado' : null
 
   return <section className="desk-card desk-ceremony" data-phase={state.phase}>
-    <div className="desk-heading"><h2>Ensaio da cerimônia</h2><span className="desk-rehearsal-label">Vencedores fictícios</span></div>
-    <p><strong>{state.category + 1}/{awardCategories.length} · {category.name}</strong> · {phaseLabels[state.phase]}</p>
+    <div className="desk-heading"><h2>{official ? 'Cerimônia oficial' : 'Ensaio da cerimônia'}</h2><span className="desk-rehearsal-label">{official ? 'Apuração da votação final' : 'Vencedores fictícios'}</span></div>
+    <p><strong>{state.category + 1}/{awardCategories.length} · {category.name}</strong> · {official && state.phase === 'reveal' ? 'Revelação oficial' : phaseLabels[state.phase]}</p>
     {plan?.nextCategory != null && <small>Próxima categoria · {awardCategories[plan.nextCategory].name}</small>}
     <div className="desk-group">
       <button type="button" disabled={busy} onClick={() => action({ op: state.pausedAt ? 'resume' : 'pause' })}>{state.pausedAt ? 'Retomar cerimônia' : 'Pausar cerimônia'}</button>
       {['reception','opening','entrance','category','nominees','suspense','intermission','closing'].includes(state.phase)
         && <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'repeat' })}>Repetir cena</button>}
       <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'applause' })}>Aplauso coletivo</button>
-      {state.phase === 'closing' && <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>Sair do ensaio</button>}
+      {state.phase === 'closing' && <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>{official ? 'Encerrar cerimônia' : 'Sair do ensaio'}</button>}
       {['category','nominees','suspense','reveal','invitation','trophy','speech','return','intermission'].includes(state.phase) && <>
         <label htmlFor="award-skip">Saltar para categoria</label>
         <select id="award-skip" value={skip} onChange={event => setSkip(Number(event.target.value))}>
@@ -75,20 +82,24 @@ export function RehearsalDesk({ state, plan, people, busy, send }: {
         {state.entry ? 'Liberar saída do palco' : 'Autorizar entrada no palco'}
       </button>
     </div>
-    {castOpen && <div className="desk-group">
-      <label>Vencedor fictício
-        <select value={castName} onChange={event => setCastName(Number(event.target.value))}>
-          {category.nominees.map(item => <option key={item.entry} value={item.entry}>{item.name}</option>)}
+    {castOpen && official && shortlist.length === 0 && <p>Categoria sem votos válidos. Salte para outra categoria.</p>}
+    {castOpen && shortlist.length > 0 && <div className="desk-group">
+      <label>{!official ? 'Vencedor fictício' : shortlist.length === 1 ? 'Vencedor apurado' : 'Empate · escolha entre os líderes'}
+        <select value={castName ?? ''} disabled={official && shortlist.length === 1} onChange={event => setCastName(event.target.value === '' ? null : Number(event.target.value))}>
+          {castName === null && <option value="">Selecione</option>}
+          {shortlist.map(item => <option key={item.entry} value={item.entry}>{item.name}</option>)}
         </select>
       </label>
-      {category.kind === 'people' && <label>Avatar convidado no ensaio
+      {category.kind === 'people' && <label>Avatar convidado
         <select value={castActor} onChange={event => setCastActor(event.target.value)}>
           <option value="">Sem avatar</option>
           {castActor && !people.some(person => person.id === castActor) && <option value={castActor}>Avatar desconectado</option>}
           {people.filter(person => !state.presenters.includes(person.id)).map(person => <option key={person.id} value={person.id}>{person.name}{person.connected ? '' : ' · desconectado'}</option>)}
         </select>
       </label>}
-      <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'cast', category: state.category, nominee: castName, actorId: category.kind === 'people' ? castActor || null : null })}>Salvar escalação privada</button>
+      <button type="button" disabled={buttonsDisabled || castName === null} onClick={() => {
+        if (castName !== null) action({ op: 'cast', category: state.category, nominee: castName, actorId: category.kind === 'people' ? castActor || null : null })
+      }}>{official ? 'Confirmar seleção privada' : 'Salvar escalação privada'}</button>
     </div>}
     {state.phase === 'nominees' && <div className="desk-group">
       <label>Começar por

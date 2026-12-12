@@ -18,6 +18,12 @@ Os sete WAVs exatos usados pelo ensaio estão em [assets/live/ceremony/audio](..
 
 `RESENHA_LIVE_STARTUP_YOUTUBE_ID` define, opcionalmente, o ID de 11 caracteres do vídeo que já entra em Program na inicialização. O diretor pode retirar a fonte do ar durante a sessão. Remova a configuração antes do próximo deploy para iniciar sem transmissão externa.
 
+## Cerimônia com resultados oficiais
+
+Com `RESENHA_VOTING_CLOSED=true`, o servidor recusa novas fichas e edições. Na inicialização, apura as fichas confirmadas nas 15 categorias da votação final, usando a mesma contagem da área de organização. A central libera **Iniciar cerimônia oficial** para quem entra com Discord e tem o papel Director. **Iniciar ensaio** preserva os resultados fictícios.
+
+O vencedor único é indicado pela apuração. Em caso de empate, a direção confirma uma escolha entre os finalistas empatados. Categorias sem votos válidos podem ser puladas. A plateia recebe o resultado individual da categoria somente no TAKE da revelação. O servidor guarda em memória a operação da cerimônia, incluindo as escolhas privadas de desempate. Uma reinicialização recarrega a apuração e volta à recepção.
+
 Use o cartão **YouTube ao vivo** logo abaixo de Preview e Program, inclusive com o ensaio ativo. Escolha uma das transmissões oficiais do The Game Awards 2026 ou cole um link e use **Preparar no Preview**. O Preview é privado. **TAKE** coloca a fonte no ar, atualiza o telão do palco e libera **Assistir no telão** para a plateia. O player oficial aparece dentro da moldura 3D do palco. **Assistir no telão** enquadra a tela e **Abrir no YouTube** oferece acesso direto à transmissão. Use **Retirar do ar** para voltar à mídia da fase em andamento. Um TAKE de outra cena também encerra a transmissão externa.
 
 O servidor sincroniza a escolha da fonte. O YouTube controla a reprodução, os anúncios e a latência de cada espectador. O player HTML acompanha a perspectiva do telão e ocupa toda a superfície LED. A imagem é alargada para preencher a moldura. A reprodução começa automaticamente sem som quando o telão está inteiro no campo de visão. A mesma reprodução continua enquanto o telão estiver parcialmente visível, inclusive à distância. Se o telão sair por completo do campo de visão, o player se encerra após uma breve tolerância e volta a carregar quando o telão estiver inteiro no quadro. Cada espectador pode ativar o som no próprio player. [Documentação do YouTube IFrame Player](https://developers.google.com/youtube/iframe_api_reference).

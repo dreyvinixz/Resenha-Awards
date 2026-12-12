@@ -20,9 +20,15 @@ export function discordCookie(id, name = 'Participante de teste', expiration = D
   return `resenha_session=${payload}.${mac}`
 }
 
-export async function startServer(options = {}) {
+export async function startServer(options = {}, seed = async () => {}) {
   const temporaryRoot = await realpath(tmpdir())
   const directory = await mkdtemp(join(temporaryRoot, 'resenha-live02-'))
+  const removeFixture = async () => {
+    if (directory.startsWith(join(temporaryRoot, 'resenha-live02-')) && directory.startsWith(temporaryRoot + sep)) {
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    }
+  }
+  try { await seed(directory) } catch (error) { await removeFixture(); throw error }
   const child = fork(new URL('../../server.js', import.meta.url), [], {
     cwd: new URL('../../', import.meta.url),
     execArgv: ['--import', new URL('./metrics-preload.mjs', import.meta.url).href],
@@ -43,9 +49,7 @@ export async function startServer(options = {}) {
       child.kill()
       await exited
     }
-    if (directory.startsWith(join(temporaryRoot, 'resenha-live02-')) && directory.startsWith(temporaryRoot + sep)) {
-      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    }
+    await removeFixture()
   }
   try {
     const base = await new Promise((resolve, reject) => {

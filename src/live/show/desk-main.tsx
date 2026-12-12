@@ -25,7 +25,9 @@ const reasons: Record<string, string> = {
   STALE: 'A central já recebeu uma revisão mais recente. Tente de novo.',
   FORBIDDEN: 'Sua sessão não tem acesso à direção.',
   BAD_SHOW: 'O servidor rejeitou os valores do comando.',
-  CEREMONY_STATE: 'Esta ação está indisponível na fase atual do ensaio.',
+  CEREMONY_STATE: 'Esta ação está indisponível na fase atual da cerimônia.',
+  NO_OFFICIAL_RESULT: 'A apuração oficial está indisponível ou a categoria não recebeu votos válidos.',
+  TIE_UNRESOLVED: 'Confirme a escolha entre os finalistas empatados antes do TAKE.',
   BAD_CEREMONY: 'Confira a categoria, a ordem e a duração informadas.',
   BAD_CAST: 'Confira a escalação e os papéis dos integrantes.',
   AWARD_PENDING: 'Conclua a entrega ou prossiga sem a entrega presencial.',
@@ -190,10 +192,15 @@ function Desk() {
   const busy = !online || !desk || Boolean(pending) || pendingRequest
   const rehearsal = program?.ceremony
   const upcoming = desk?.ceremony?.next
+  const official = rehearsal?.mode === 'official'
+  const plannedNominee = desk?.ceremony?.cast.nominee
+  const blockedReveal = Boolean(official && upcoming === 'reveal' && plannedNominee == null)
+  const phaseTitle = (phase: (typeof phases)[number]) => official && phase === 'reveal' ? 'Revelação oficial' : phaseLabels[phase]
   const previewCategory = rehearsal?.phase === 'intermission' ? desk?.ceremony?.nextCategory ?? rehearsal.category : rehearsal?.category
   const rehearsalPreview: Ceremony | undefined = rehearsal && upcoming ? { ...rehearsal,
     phase: upcoming, category: previewCategory ?? 0, pausedAt: null,
-    winner: upcoming === 'reveal' ? { nominee: desk?.ceremony?.cast.nominee ?? 0, actorId: null, invite: 'none', revealAt: now } : rehearsal.winner,
+    winner: upcoming === 'reveal' && plannedNominee != null
+      ? { nominee: plannedNominee, actorId: null, invite: 'none', revealAt: now } : rehearsal.winner,
   } : undefined
   if (rehearsalPreview?.phase === 'category') rehearsalPreview.winner = null
   const rehearsalCue = upcoming ? cueMap.get(ceremonyCueIds[upcoming]) : undefined
@@ -312,7 +319,7 @@ function Desk() {
           <input type="checkbox" checked={Boolean(desk?.auto)} disabled={busy} onChange={event => void send({ action: 'auto', enabled: event.target.checked })} />
           Sequencial
         </label>}</div>
-        {rehearsal ? <ol>{phases.map(phase => <li key={phase} data-on-air={rehearsal.phase === phase}><span>{phaseLabels[phase]}</span></li>)}</ol> : <ol>
+        {rehearsal ? <ol>{phases.map(phase => <li key={phase} data-on-air={rehearsal.phase === phase}><span>{phaseTitle(phase)}</span></li>)}</ol> : <ol>
           {(desk?.queue ?? showCues.map(item => item.id)).map((id, index, list) => <li key={id}
             className={id === selection ? 'desk-selected' : ''} data-on-air={program?.scene.id === id}>
             <button type="button" className="desk-cue" aria-pressed={id === selection} onClick={() => choose(id)}>
@@ -324,7 +331,7 @@ function Desk() {
         </ol>}
         <div className="desk-take">
           <button type="button" title="Preparar a próxima cena no Preview" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(upcoming ?? null); else advance(selection) }}>NEXT</button>
-          <button type="button" className="desk-hot" disabled={busy || (livePreview ? !liveId : Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>TAKE</button>
+          <button type="button" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!upcoming || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>TAKE</button>
           <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
         </div>
         <p role="status">{message || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}` : prepared && prepared === upcoming ? 'Próxima fase preparada' : '')}</p>
@@ -340,7 +347,7 @@ function Desk() {
       <section className="desk-main">
         <div className="desk-monitors">
           <section className="desk-monitor desk-preview">
-            <header><b>PREVIEW</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseLabels[upcoming] : 'Fim do ensaio') : cue.name}</h2></header>
+            <header><b>PREVIEW</b><h2>{livePreview ? 'YouTube ao vivo' : rehearsal ? (upcoming ? phaseTitle(upcoming) : 'Fim da cerimônia') : cue.name}</h2></header>
             {livePreview && liveId ? <YouTubePlayer id={liveId} />
               : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
               : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
@@ -368,7 +375,7 @@ function Desk() {
               onClick={() => void send({ action: 'youtube', youtubeId: null })}>Retirar do ar</button>}
           </div>
         </section>
-        <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy}
+        <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
           send={request => send({ action: 'ceremony', ...request })} />
         {!rehearsal && <section className="desk-card">
           <h2>Preparar Preview</h2>
