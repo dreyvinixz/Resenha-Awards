@@ -16,7 +16,7 @@ export const seating = { rows: 4, perSide: 4, firstRowZ: 0.8, rowSpacing: 2.25, 
 export const stageBack = -16.5
 export const playerSpeed = 3.4
 export const seatReach = 1.06
-const backgroundSeats = new Set(['C-1', 'C-2', 'C-7', 'C-8', 'D-1', 'D-8'])
+const backgroundSeats = new Set(['C-1', 'C-2', 'C-3', 'C-6', 'C-7', 'C-8', 'D-1', 'D-2', 'D-7', 'D-8'])
 export const hasBackgroundSpectator = id => backgroundSeats.has(id)
 export const jumpDuration = 580
 

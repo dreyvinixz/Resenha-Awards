@@ -29,7 +29,7 @@ test('finds available seats within reach and keeps exit positions walkable', () 
 test('keep front rows for real participants while the background audience occupies only selected seats', () => {
   const seats = createSeats()
   assert.equal(seats.filter(seat => ['A', 'B'].includes(seat.row) && !hasBackgroundSpectator(seat.id)).length, 16)
-  assert.equal(seats.filter(seat => hasBackgroundSpectator(seat.id)).length, 6)
+  assert.equal(seats.filter(seat => hasBackgroundSpectator(seat.id)).length, 10)
   const reserved = seats.find(seat => hasBackgroundSpectator(seat.id))
   assert.equal(applySeatCommand(seats, { type: 'sit', seatId: reserved.id, participantId: 'p1' }, reserved.exit), seats)
 })
