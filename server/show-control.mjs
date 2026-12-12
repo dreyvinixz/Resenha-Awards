@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { isYouTubeId } from '../src/live/show/youtube.mjs'
-import { newCeremony } from './ceremony.mjs'
-import { ceremonyCueIds, phaseLabels } from '../src/live/ceremony/catalog.mjs'
+import { newCeremony, previewPhase } from './ceremony.mjs'
+import { phaseLabels } from '../src/live/ceremony/catalog.mjs'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from '../src/live/show/catalog.mjs'
-import { cueMap, showCues } from '../src/live/show/cues.mjs'
+import { ceremonyDraft, cueMap, showCues } from '../src/live/show/cues.mjs'
 import { cueLooks, stageLooks } from '../src/live/show/panorama-catalog.mjs'
 import { sampleStageCycle, stageCycle } from '../src/live/show/stage-cycle.mjs'
 import { mediaPosition } from '../src/live/show/timing.mjs'
@@ -53,7 +53,7 @@ function effect(program, kind, duration, at) {
 
 const validText = (value, max) => typeof value === 'string' && value.length <= max && !/[\p{C}]/u.test(value)
 
-function validDraft(draft) {
+function validDraft(draft, { allowEmptyVideo = false } = {}) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false
   const keys = ['screen', 'light', 'intensity', 'speed', 'camera', 'tracks', 'effect', 'transition', 'transitionMs', 'copy', 'youtubeId', 'panorama']
   if (Object.keys(draft).some(key => !keys.includes(key))) return false
@@ -67,7 +67,7 @@ function validDraft(draft) {
     && draft.tracks && !Array.isArray(draft.tracks) && typeof draft.tracks === 'object'
     && Object.entries(draft.tracks).every(([channel, id]) => channels.includes(channel) && allowed(assets, id) && assets[id].channel === channel)
     && (draft.screen === 'youtube' ? isYouTubeId(draft.youtubeId) : draft.youtubeId === undefined)
-    && (draft.screen !== 'video' || allowed(assets, draft.tracks.video))
+    && (draft.screen !== 'video' || allowed(assets, draft.tracks.video) || (allowEmptyVideo && draft.tracks.video === undefined))
 }
 
 function activePanorama(program, at) {
@@ -94,18 +94,16 @@ function cueProgram(program, cue, at, { automaticApplause = true } = {}) {
   }
 }
 
-function ceremonyProgram(program, state, at) {
+function ceremonyProgram(program, state, at, scene) {
   const phase = state.phase
-  const base = cueMap.get(ceremonyCueIds[phase])
-  const tracks = phase === 'opening' ? { video: 'silent' } : {}
+  const draft = scene?.draft ?? ceremonyDraft(phase)
   const cues = {
-    ...base, id: 'ceremony-' + phase, name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase], tracks, duration: undefined,
-    panorama: cueLooks[base.id],
-    camera: phase === 'trophy' || phase === 'speech' ? 'award' : phase === 'entrance' ? 'stage' : base.camera,
-    effect: phase === 'reveal' ? 'confetti' : base.effect,
+    ...draft, id: 'ceremony-' + phase,
+    name: phase === 'reveal' && state.mode === 'official' ? 'Revelação oficial' : phaseLabels[phase],
   }
   const next = cueProgram(program, cues, at, { automaticApplause: false })
-  if (phase === 'reveal') next.effects = effect(next, 'gold', effectDurations.gold, at)
+  next.ceremonyArt = scene?.phaseScreen ?? true
+  if (phase === 'reveal' && draft.effect === 'confetti') next.effects = effect(next, 'gold', effectDurations.gold, at)
   return next
 }
 
@@ -338,6 +336,16 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     if (pending && request.op !== 'pause') return reject(actor, 'cerimônia', 'BUSY')
     const now = clock()
     const at = ['pause', 'resume', 'cast', 'openpoll', 'closepoll'].includes(request.op) ? now : now + lead
+    const scene = request.scene
+    if (scene !== undefined) {
+      const phase = request.op === 'advance' ? previewPhase(program.ceremony) : request.op === 'phase' ? request.phase : null
+      const defaults = phase && ceremonyDraft(phase)
+      if (!defaults || scene?.phase !== phase || typeof scene.phaseScreen !== 'boolean' || !validDraft(scene.draft, { allowEmptyVideo: true })
+        || (scene.phaseScreen && scene.draft.screen !== defaults.screen)
+        || (program.ceremony?.mode === 'official' && phase === 'reveal' && !scene.phaseScreen)) {
+        return reject(actor, 'Prévia da cerimônia', 'BAD_SHOW')
+      }
+    }
     const outcome = ceremony.command(program.ceremony, request, at, actorById)
     const label = 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
     if (typeof outcome === 'string') return reject(actor, label, outcome)
@@ -345,7 +353,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     clearTimeout(tasks)
     clearTimeout(autoTimer)
     if (outcome.scene || outcome.pause) auto = false
-    let next = outcome.scene ? ceremonyProgram(program, outcome.state, at) : { ...program }
+    let next = outcome.scene ? ceremonyProgram(program, outcome.state, at, scene) : { ...program }
     if (outcome.pause) {
       next.youtubeId = null
       pausedTracks = channels.filter(channel => program.media[channel].playing)

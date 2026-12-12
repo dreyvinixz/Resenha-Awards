@@ -6,10 +6,10 @@ import { applyShow, learnClock, roomTime, seedClock } from '../multiplayer/conne
 import type { ClientEvents, Roster, ServerEvents } from '../multiplayer/protocol'
 import { liveSocketPath } from '../multiplayer/rules.mjs'
 import { RehearsalDesk } from '../ceremony/Desk'
-import { awardCategories, ceremonyCueIds, phaseLabels, phases } from '../ceremony/catalog.mjs'
+import { awardCategories, phaseLabels, phases } from '../ceremony/catalog.mjs'
 import type { Ceremony, Phase } from '../ceremony/model'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from './catalog.mjs'
-import { cueMap, showCues, type ShowCue } from './cues.mjs'
+import { ceremonyDraft, cueMap, showCues, type ShowCue } from './cues.mjs'
 import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Program, Shot, Track } from './model'
 import { YouTubePlayer } from './YouTubePlayer'
 import { parseYouTubeId } from './youtube.mjs'
@@ -49,18 +49,27 @@ const initialDraft = (cue: ShowCue): Draft => {
   return { ...draft, panorama, tracks: { ...draft.tracks } }
 }
 
-function Fields({ value, update }: { value: Draft; update: (draft: Draft) => void }) {
+type PhaseEdit = { draft: Draft; phaseScreen: boolean }
+function Fields({ value, update, phase }: {
+  value: Draft
+  update: (draft: Draft) => void
+  phase?: { defaultScreen: Draft['screen']; useDefault: boolean; locked: boolean; change: (draft: Draft, useDefault: boolean) => void }
+}) {
   const [youtubeLink, setYouTubeLink] = useState(value.youtubeId ?? '')
   const set = <K extends keyof Draft>(key: K, item: Draft[K]) => update({ ...value, [key]: item })
   return <div className="desk-fields">
     <label>Telão
-      <select value={value.screen} onChange={event => {
-        const item = event.target.value as Draft['screen']
-        update({ ...value, screen: item, copy: item === 'text' ? value.copy : undefined,
+      <select value={phase?.useDefault ? 'phase' : value.screen} disabled={phase?.locked} onChange={event => {
+        const useDefault = event.target.value === 'phase' && Boolean(phase)
+        const item = useDefault && phase ? phase.defaultScreen : event.target.value as Draft['screen']
+        const next = { ...value, screen: item, copy: item === 'text' ? value.copy : undefined,
           youtubeId: item === 'youtube' ? parseYouTubeId(youtubeLink) : undefined,
-          camera: item === 'youtube' ? 'screen' : value.camera,
-          tracks: item === 'video' ? { ...value.tracks, video: value.tracks.video ?? 'clip' } : value.tracks })
+          camera: item === 'youtube' ? 'screen' as const : value.camera,
+          tracks: item === 'video' ? { ...value.tracks, video: value.tracks.video ?? (useDefault ? 'silent' : 'clip') } : value.tracks }
+        if (phase) phase.change(next, useDefault)
+        else update(next)
       }}>
+        {phase && <option value="phase">Conteúdo da fase</option>}
         {Object.entries(screenItems).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
     </label>
@@ -224,6 +233,7 @@ function Desk() {
   const [officialShot, setOfficialShot] = useState<Shot>('stage')
   const [cameraTransition, setCameraTransition] = useState(900)
   const [prepared, setPrepared] = useState<Phase | null>(null)
+  const [phaseEdits, setPhaseEdits] = useState<Record<string, PhaseEdit>>({})
   const [editQueue, setEditQueue] = useState(false)
   const [liveLink, setLiveLink] = useState('')
   const [livePreview, setLivePreview] = useState(false)
@@ -252,8 +262,23 @@ function Desk() {
     winner: showWinner ? (prepared === null && rehearsal.winner ? rehearsal.winner
       : previewNominee == null ? null : { nominee: previewNominee, actorId: null, invite: 'none', revealAt: now }) : null,
   } : undefined
-  const rehearsalCue = previewPhase ? cueMap.get(ceremonyCueIds[previewPhase]) : undefined
-  const previewLook = rehearsalCue ? cueLooks[rehearsalCue.id as keyof typeof cueLooks] : draft.panorama
+  const defaultPhaseDraft = previewPhase ? ceremonyDraft(previewPhase) : undefined
+  const phaseKey = rehearsal && previewPhase ? `${rehearsal.id}:${previewCategory}:${previewPhase}` : null
+  const edit = phaseKey ? phaseEdits[phaseKey] : undefined
+  const previewDraft = edit?.draft ?? defaultPhaseDraft ?? draft
+  const phaseScreen = edit?.phaseScreen ?? true
+  const previewLook = previewDraft.panorama
+  const savePhase = (next: Draft, useDefault = phaseScreen) => {
+    if (phaseKey) setPhaseEdits(current => ({ ...current, [phaseKey]: { draft: next, phaseScreen: useDefault } }))
+  }
+  const resetPhase = () => {
+    if (!phaseKey) return
+    setPhaseEdits(current => {
+      const next = { ...current }
+      delete next[phaseKey]
+      return next
+    })
+  }
 
   function choose(id: string) {
     const next = cueMap.get(id)
@@ -276,7 +301,10 @@ function Desk() {
     const receive = (snapshot: DeskState, reset = false) => {
       applyShow(snapshot.program, reset)
       showStore.setState({ pending: snapshot.pending })
-      if (live.current?.program.ceremony?.id !== snapshot.program.ceremony?.id) setPrepared(null)
+      if (live.current?.program.ceremony?.id !== snapshot.program.ceremony?.id) {
+        setPrepared(null)
+        setPhaseEdits({})
+      }
       live.current = snapshot
       setDesk(snapshot)
     }
@@ -343,7 +371,11 @@ function Desk() {
     } else if (rehearsal) {
       const command = prepared && !official && prepared !== upcoming
         ? { op: 'phase', phase: prepared } as const : { op: 'advance' } as const
-      if (await send({ action: 'ceremony', ...command })) setPrepared(null)
+      const scene = previewPhase && edit ? { phase: previewPhase, ...edit } : undefined
+      if (await send({ action: 'ceremony', ...command, scene })) {
+        setPrepared(null)
+        resetPhase()
+      }
     } else if (await send({ action: 'take', cueId: cue.id, draft })) advance(cue.id)
   }
 
@@ -356,7 +388,7 @@ function Desk() {
     void send({ action: 'order', order })
   }
 
-  const previewVideo = rehearsal ? rehearsalCue?.tracks.video : draft.tracks.video
+  const previewVideo = previewDraft.tracks.video
   const clip: Track | null = previewVideo ? {
     asset: previewVideo, at: now, position: 0, playing: false, loop: true, mute: true, volume: 0, fadeMs: 0,
   } : null
@@ -412,10 +444,10 @@ function Desk() {
           <section className="desk-monitor desk-preview">
             <header><b>PRÉVIA</b><h2>{livePreview ? 'YouTube' : rehearsal ? (previewPhase ? phaseTitle(previewPhase) : 'Fim da cerimônia') : cue.name}</h2></header>
             {livePreview && liveId ? <YouTubePlayer id={liveId} />
-              : !rehearsal && draft.screen === 'youtube' && draft.youtubeId ? <YouTubePlayer id={draft.youtubeId} />
-              : <Monitor slide={rehearsalCue?.screen ?? draft.screen} track={clip}
-                startedAt={now} copy={draft.copy} ceremony={rehearsalPreview} look={previewLook} preview />}
-            <p>{rehearsalCue ? lightingPresets[rehearsalCue.light].title : lightingPresets[draft.light].title} · {shots[rehearsalCue?.camera ?? draft.camera]}
+              : previewDraft.screen === 'youtube' && previewDraft.youtubeId ? <YouTubePlayer id={previewDraft.youtubeId} />
+              : <Monitor key={phaseKey} slide={previewDraft.screen} track={clip}
+                startedAt={now} copy={previewDraft.copy} ceremony={phaseScreen ? rehearsalPreview : null} look={previewLook} preview />}
+            <p>{lightingPresets[previewDraft.light].title} · {shots[previewDraft.camera]}
               {' · ' + stageLooks[previewLook ?? 'bronze']}
               {rehearsal && previewCategory !== undefined ? ' · ' + awardCategories[previewCategory].name : ''}</p>
           </section>
@@ -423,14 +455,14 @@ function Desk() {
             <header><b>NO AR</b><h2>{program?.scene.name ?? 'Aguardando servidor'}</h2></header>
             {program ? <ProgramMonitor fallback={program.youtubeId ? <YouTubePlayer id={program.youtubeId} />
               : <Monitor slide={program.slide} track={program.media.video} startedAt={program.screenAt} copy={program.screenCopy}
-                ceremony={rehearsal} look={cycle?.current.look ?? program.panorama?.look} lookAt={cycle?.startedAt ?? program.panorama?.at} />} />
+                ceremony={program.ceremonyArt === false ? null : rehearsal} look={cycle?.current.look ?? program.panorama?.look} lookAt={cycle?.startedAt ?? program.panorama?.at} />} />
               : <div className="desk-feed" />}
             <p>{program ? `${cycle ? 'Ciclo automático · ' : ''}${lightingPresets[cycle?.current.preset ?? program.cue.preset].title} · ${shots[program.camera.shot]} · rev. ${program.version}` : 'Sem estado confirmado'}</p>
           </section>
         </div>
         <section className="desk-take" aria-label="Operação da transmissão">
           <button type="button" aria-label="NEXT" title="Preparar a próxima cena na prévia" disabled={busy || (rehearsal ? !upcoming : desk?.queue.at(-1) === selection)} onClick={() => { setLivePreview(false); if (rehearsal) setPrepared(null); else advance(selection) }}>Próxima cena</button>
-          <button type="button" aria-label="TAKE" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!previewPhase || rehearsal.pausedAt)) || (!rehearsal && draft.screen === 'youtube' && !draft.youtubeId))} onClick={() => void take()}>Transmitir · TAKE</button>
+          <button type="button" aria-label="TAKE" className="desk-hot" disabled={busy || (livePreview ? !liveId : blockedReveal || Boolean(rehearsal && (!previewPhase || rehearsal.pausedAt)) || (previewDraft.screen === 'youtube' && !previewDraft.youtubeId))} onClick={() => void take()}>Transmitir · TAKE</button>
           <button type="button" className="desk-stop" disabled={!online || pendingRequest} onClick={() => void send({ action: 'stop' })}>Pausar mídias e efeitos</button>
           {(message && !liveAction || pending || !livePreview && (rehearsal?.pausedAt || blockedReveal || prepared)) &&
             <p role="status">{(!liveAction && message) || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}`
@@ -438,6 +470,16 @@ function Desk() {
               : blockedReveal ? 'Conclua o desempate ao vivo ou pule a categoria se ela não recebeu votos.'
               : 'Fase preparada. Use TAKE para transmitir.')}</p>}
         </section>
+        {(!rehearsal || defaultPhaseDraft) && <details className="desk-card desk-disclosure">
+          <summary>Editar prévia</summary>
+          {rehearsal && defaultPhaseDraft ? <>
+            <Fields key={phaseKey} value={previewDraft} update={savePhase} phase={{
+              defaultScreen: defaultPhaseDraft.screen, useDefault: phaseScreen,
+              locked: Boolean(official && previewPhase === 'reveal'), change: savePhase,
+            }} />
+            {edit && <button type="button" className="desk-preview-reset" onClick={resetPhase}>Restaurar padrão da fase</button>}
+          </> : <Fields key={selection} value={draft} update={setDraft} />}
+        </details>}
         <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
           send={request => send({ action: 'ceremony', ...request })} />
         <details className="desk-card desk-disclosure">
@@ -445,10 +487,6 @@ function Desk() {
           {program && <LiveLighting key={`${program.cue.startedAt}:${program.intensity}:${program.speed}`}
             program={program} busy={busy} send={send} />}
         </details>
-        {!rehearsal && <details className="desk-card desk-disclosure">
-          <summary>Ajustar cena da prévia</summary>
-          <Fields key={selection} value={draft} update={setDraft} />
-        </details>}
         <details className="desk-card desk-disclosure">
           <summary>YouTube</summary>
           <div className="desk-group">

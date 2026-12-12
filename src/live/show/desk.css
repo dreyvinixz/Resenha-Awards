@@ -59,6 +59,7 @@ button[aria-pressed="true"]{border-color:#dfac7d;color:#ffd5aa}
 .desk-group{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
 .desk-live-status{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 10px;color:#c2c7d7;font-size:12px}
 .desk-live-status a{color:#f1c59b}
+.desk-preview-reset{margin-top:10px}
 .desk-live-lighting{gap:10px 16px}
 .desk-live-lighting input[type="range"]{width:120px;margin:6px 0}
 .desk-inline{display:inline-flex!important;align-items:center;gap:4px;font-size:11px}

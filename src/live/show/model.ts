@@ -1,7 +1,7 @@
 import type { LightingCue } from '../lighting/LightingState'
 import type { LightingPreset } from '../lighting/LightingPresets'
 import type { Slide } from '../configuration'
-import type { Ceremony, CeremonyCommand, CeremonyPreview } from '../ceremony/model'
+import type { Ceremony, CeremonyCommand, CeremonyPreview, Phase } from '../ceremony/model'
 import type { ShowCue } from './cues.mjs'
 import type { stageLooks } from './panorama-catalog.mjs'
 import { assets, channels, shots, specialEffects } from './catalog.mjs'
@@ -26,6 +26,7 @@ export interface Program {
   scene: { id: string; name: string; startedAt: number; duration: number | null }
   youtubeId?: string | null
   panorama?: PanoramaCue
+  ceremonyArt?: boolean
   lightCycle?: { at: number } | null
   slide: Slide; screenAt: number; screenTransition: Transition; screenCopy?: { title: string; subtitle: string }
   cue: LightingCue; previous: LightingCue | null; lightTransition: Transition
@@ -45,7 +46,7 @@ export interface DeskState {
 }
 export type DeskAction =
   | { action: 'youtube'; youtubeId: string | null }
-  | ({ action: 'ceremony' } & CeremonyCommand)
+  | ({ action: 'ceremony'; scene?: { phase: Phase; draft: Draft; phaseScreen: boolean } } & CeremonyCommand)
   | { action: 'take'; cueId: string; draft?: Draft }
   | { action: 'next' | 'stop' }
   | { action: 'auto'; enabled: boolean }

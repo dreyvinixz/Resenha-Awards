@@ -1,3 +1,6 @@
+import { ceremonyCueIds } from '../ceremony/catalog.mjs'
+import { cueLooks } from './panorama-catalog.mjs'
+
 /**
  * @typedef {object} ShowCue
  * @property {string} id
@@ -32,3 +35,18 @@ export const showCues = [
 ]
 
 export const cueMap = new Map(showCues.map(cue => [cue.id, cue]))
+
+/** @param {typeof import('../ceremony/catalog.mjs').phases[number]} phase
+ * @returns {Omit<ShowCue, 'id' | 'name' | 'duration'> | undefined} */
+export function ceremonyDraft(phase) {
+  const base = cueMap.get(ceremonyCueIds[phase])
+  if (!base) return undefined
+  const { id, name, duration, ...draft } = base
+  return {
+    ...draft,
+    tracks: phase === 'opening' ? { video: 'silent' } : {},
+    panorama: cueLooks[id],
+    camera: phase === 'trophy' || phase === 'speech' ? 'award' : phase === 'entrance' ? 'stage' : base.camera,
+    effect: phase === 'reveal' ? 'confetti' : base.effect,
+  }
+}

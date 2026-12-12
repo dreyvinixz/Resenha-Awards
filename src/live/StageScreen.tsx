@@ -74,10 +74,10 @@ export function StageScreen() {
     const at = program?.screenAt ?? -1
     const state = last.current
     const clock = roomTime()
-    const ceremony = program?.youtubeId ? null : program?.ceremony
-    const age = Math.max(0, (ceremony?.pausedAt ?? clock) - at)
+    const ceremony = program?.youtubeId || program?.ceremonyArt === false ? null : program?.ceremony
+    const age = Math.max(0, (program?.ceremony?.pausedAt ?? clock) - at)
     const card = ceremony ? ceremonyCard(ceremony, age) : null
-    art.current?.preload(pending?.ceremony ?? ceremony)
+    art.current?.preload(pending?.ceremonyArt === false ? ceremony : pending?.ceremony ?? ceremony)
     const nextSlide = state.at !== at || state.key !== slide
     if (nextSlide) {
       previous.drawImage(output.canvas, 0, 0)

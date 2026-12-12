@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import test from 'node:test'
 import { ceremonyMotion, newAnimation } from './live-characters.mjs'
+import { ceremonyDraft } from '../src/live/show/cues.mjs'
 import { createShowControl } from './show-control.mjs'
 import { stageAccess } from './ceremony.mjs'
 import { createBallotStore } from '../storage.js'
@@ -112,6 +113,34 @@ test('presenter entrance issues two rehearsal slots and resumes the same lift af
   assert.notEqual(c.state().lift.id, started.id)
   c.go()
   assert.equal(c.state().lift, null)
+})
+
+test('edited previews apply only on TAKE and protect the official result screen', () => {
+  const c = suite(0, awardCategories.map(() => [0]))
+  const program = () => c.show.audience().program
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  const opening = { ...ceremonyDraft('opening'), screen: 'text', copy: { title: 'Pronto para o show', subtitle: '' },
+    tracks: {}, camera: 'dolly', light: 'nominees' }
+  const before = program()
+  assert.equal(c.post('advance', { scene: { phase: 'entrance', draft: opening, phaseScreen: false } }), 'BAD_SHOW')
+  assert.equal(program(), before)
+  assert.equal(c.post('advance', { scene: { phase: 'opening', draft: opening, phaseScreen: false } }), null)
+  assert.equal(program().ceremony.phase, 'opening')
+  assert.equal(program().slide, 'text')
+  assert.equal(program().ceremonyArt, false)
+  assert.deepEqual(program().screenCopy, opening.copy)
+  assert.equal(program().camera.shot, 'dolly')
+  assert.equal(program().cue.preset, 'nominees')
+  for (let i = 0; i < 4; i++) c.go()
+  assert.equal(c.state().phase, 'suspense')
+  assert.equal(c.post('advance', { scene: { phase: 'reveal', draft: opening, phaseScreen: false } }), 'BAD_SHOW')
+  assert.equal(c.state().winner, null)
+  const reveal = { ...ceremonyDraft('reveal'), camera: 'screen', tracks: { music: 'ceremonyReveal' } }
+  assert.equal(c.post('advance', { scene: { phase: 'reveal', draft: reveal, phaseScreen: true } }), null)
+  assert.equal(c.state().winner.nominee, 0)
+  assert.equal(program().ceremonyArt, true)
+  assert.equal(program().camera.shot, 'screen')
+  assert.equal(program().media.music.asset, 'ceremonyReveal')
 })
 
 test('direct phase selection is rehearsal-only and leaves official sequencing intact', () => {
