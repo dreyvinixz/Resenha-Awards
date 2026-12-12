@@ -221,7 +221,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     return null
   }
 
-  const methods = new Set(['youtube', 'ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'approve', 'dismiss'])
+  const methods = new Set(['youtube', 'ceremony', 'take', 'next', 'order', 'auto', 'media', 'effect', 'stop', 'camera', 'lighting', 'approve', 'dismiss'])
   function command(actor, request) {
     const action = methods.has(request?.action) ? request.action : null
     if (actor?.role !== 'Director') return reject(actor, action ?? 'comando', 'FORBIDDEN')
@@ -302,6 +302,13 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       if (next && request.channel === 'video' && request.op === 'load') {
         next = { ...next, slide: 'video', youtubeId: null, screenAt: at, screenTransition: transition }
       }
+    } else if (action === 'lighting' && lightingKeys.includes(request.preset)
+      && range('intensity', request.intensity) && range('speed', request.speed) && inRange(request.transitionMs, 0, 2500)) {
+      const lightingTransition = fade(request.transitionMs ? 'dissolve' : 'cut', request.transitionMs)
+      next = {
+        ...program, ...light(program, request.preset, at, lightingTransition),
+        intensity: request.intensity, speed: request.speed, motionAt: at, motionSeconds: phaseAt(program, at),
+      }
     } else if (action === 'camera' && allowed(shots, request.shot) && inRange(request.transitionMs, 0, 2500)) {
       next = { ...program, camera: changeCamera(program, request.shot, at,
         fade(request.transitionMs ? 'dissolve' : 'cut', request.transitionMs)) }
@@ -311,7 +318,8 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     }
     if (!next) return reject(actor, action, 'BAD_SHOW')
     clearTimeout(autoTimer)
-    schedule(next, actor, action, now, at, transition)
+    schedule(next, actor, action === 'lighting' ? 'Iluminação ao vivo' : action, now, at,
+      action === 'lighting' ? next.lightTransition : transition)
     return null
   }
 

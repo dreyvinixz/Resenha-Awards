@@ -52,6 +52,8 @@ button[aria-pressed="true"]{border-color:#dfac7d;color:#ffd5aa}
 .desk-fields,.desk-mixer{display:grid;grid-template-columns:repeat(auto-fit,minmax(151px,1fr));gap:9px}
 .desk-fields label,.desk-strip label,.desk-group>label:not(.desk-inline){display:grid;gap:4px;min-width:0;font-size:11px;color:#c2c7d7}
 .desk-group{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
+.desk-live-lighting{gap:10px 16px}
+.desk-live-lighting input[type="range"]{width:120px;margin:6px 0}
 .desk-inline{display:inline-flex!important;align-items:center;gap:4px;font-size:11px}
 input[type="checkbox"],input[type="range"]{accent-color:#e7b586}
 input[type="number"]{width:75px}input[type="range"]{width:75px}

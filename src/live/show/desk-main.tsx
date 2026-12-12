@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
-import { lightingPresets } from '../lighting/LightingPresets'
+import { lightingPresets, type LightingPreset } from '../lighting/LightingPresets'
 import { learnClock, roomTime, seedClock } from '../multiplayer/connection'
 import type { ClientEvents, Roster, ServerEvents } from '../multiplayer/protocol'
 import { liveSocketPath } from '../multiplayer/rules.mjs'
@@ -10,7 +10,7 @@ import { awardCategories, ceremonyCueIds, phaseLabels, phases } from '../ceremon
 import type { Ceremony } from '../ceremony/model'
 import { assets, channels, effectDurations, screenItems, shots, specialEffects } from './catalog.mjs'
 import { cueMap, showCues, type ShowCue } from './cues.mjs'
-import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Shot, Track } from './model'
+import type { AssetId, Channel, DeskAction, DeskState, Draft, Effect, Program, Shot, Track } from './model'
 import { YouTubePlayer } from './YouTubePlayer'
 import { gameAwardsStreams, parseYouTubeId } from './youtube.mjs'
 import { Monitor } from './monitor'
@@ -172,6 +172,36 @@ function MixerRow({ channel, track, send, busy, now }: {
         onClick={() => { if (fadeDraft !== null) fire('fade', fadeDraft); setFadeDraft(null) }}>Aplicar fade</button>
     </div>
   </section>
+}
+
+function LiveLighting({ program, busy, send }: { program: Program; busy: boolean; send: Send }) {
+  const [preset, setPreset] = useState(program.cue.preset)
+  const [intensity, setIntensity] = useState(program.intensity)
+  const [speed, setSpeed] = useState(program.speed)
+  const [transitionMs, setTransitionMs] = useState('900')
+  const transition = Number(transitionMs)
+  return <form className="desk-group desk-live-lighting" onSubmit={event => {
+    event.preventDefault()
+    void send({ action: 'lighting', preset, intensity, speed, transitionMs: transition })
+  }}>
+    <label>Preset de luz
+      <select value={preset} onChange={event => setPreset(event.target.value as LightingPreset)}>
+        {Object.entries(lightingPresets).map(([id, item]) => <option key={id} value={id}>{item.title}</option>)}
+      </select>
+    </label>
+    <label>Intensidade · {Math.round(intensity * 100)}%
+      <input aria-label="Intensidade da iluminação" type="range" min={.15} max={1.4} step={.01} value={intensity}
+        onChange={event => setIntensity(event.target.valueAsNumber)} />
+    </label>
+    <label>Velocidade · {Math.round(speed * 100)}%
+      <input aria-label="Velocidade da iluminação" type="range" min={.25} max={1.8} step={.01} value={speed}
+        onChange={event => setSpeed(event.target.valueAsNumber)} />
+    </label>
+    <label>Transição da luz (ms)
+      <input type="number" min={0} max={2500} value={transitionMs} onChange={event => setTransitionMs(event.target.value)} />
+    </label>
+    <button type="submit" disabled={busy || !transitionMs || !Number.isFinite(transition) || transition < 0 || transition > 2500}>Aplicar iluminação</button>
+  </form>
 }
 
 function Desk() {
@@ -383,6 +413,11 @@ function Desk() {
         </section>
         <RehearsalDesk state={rehearsal} plan={desk?.ceremony} people={roster?.people ?? []} busy={busy} officialAvailable={Boolean(desk?.officialAvailable)}
           send={request => send({ action: 'ceremony', ...request })} />
+        <details className="desk-card desk-disclosure">
+          <summary>Iluminação ao vivo</summary>
+          {program && <LiveLighting key={`${program.cue.startedAt}:${program.intensity}:${program.speed}`}
+            program={program} busy={busy} send={send} />}
+        </details>
         {!rehearsal && <details className="desk-card desk-disclosure">
           <summary>Ajustar cena da prévia</summary>
           <Fields key={selection} value={draft} update={setDraft} />

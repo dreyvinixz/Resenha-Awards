@@ -104,6 +104,26 @@ test('offers an external live preview while retaining the rehearsal phase', () =
   assert.deepEqual(controller.audience().program.ceremony, before.ceremony)
 })
 
+test('adjusts only the live lighting while a ceremony and its media are running', () => {
+  const { controller, director, post } = makeUnit(0)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  assert.equal(post({ action: 'ceremony', op: 'advance' }), null)
+  const before = controller.audience().program
+  const lighting = { action: 'lighting', preset: 'winner', intensity: 1.15, speed: .65, transitionMs: 900 }
+  assert.equal(post(lighting, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post({ ...lighting, speed: 2 }), 'BAD_SHOW')
+  assert.equal(post(lighting), null)
+  const after = controller.audience().program
+  assert.equal(after.cue.preset, 'winner')
+  assert.equal(after.intensity, 1.15)
+  assert.equal(after.speed, .65)
+  assert.deepEqual(after.lightTransition, { type: 'dissolve', ms: 900 })
+  assert.equal(after.previous, before.cue)
+  for (const field of ['scene', 'ceremony', 'slide', 'screenAt', 'screenTransition', 'panorama', 'media', 'effects', 'camera', 'youtubeId']) {
+    assert.equal(after[field], before[field], field)
+  }
+})
+
 test('schedules the frontal travelling for Director using the Program clock', async () => {
   const { controller, frames, post, director } = makeUnit(35)
   const command = { action: 'camera', shot: 'dolly', transitionMs: 800 }

@@ -1,4 +1,5 @@
 import type { LightingCue } from '../lighting/LightingState'
+import type { LightingPreset } from '../lighting/LightingPresets'
 import type { Slide } from '../configuration'
 import type { Ceremony, CeremonyCommand, CeremonyPreview } from '../ceremony/model'
 import type { ShowCue } from './cues.mjs'
@@ -50,6 +51,7 @@ export type DeskAction =
   | { action: 'order'; order: string[] }
   | { action: 'approve' | 'dismiss'; requestId: string }
   | { action: 'camera'; shot: Shot; transitionMs: number }
+  | { action: 'lighting'; preset: LightingPreset; intensity: number; speed: number; transitionMs: number }
   | { action: 'effect'; kind: Effect; duration: number }
   | { action: 'media'; channel: Channel; op: 'play' | 'pause' | 'restart' | 'seek' | 'loop' | 'mute' | 'volume' | 'fade' | 'load'; value?: number | boolean | AssetId }
 export type DeskRequest = DeskAction & { id: string; revision: number }
