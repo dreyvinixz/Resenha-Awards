@@ -179,9 +179,19 @@ test('public spectators receive the startup broadcast and cannot gain crew acces
   const attendee = await make(cookie, { auth: { role: 'Director' } })
   const initial = await attendee.connect()
   assert.equal(initial.role, 'Participant')
+  assert.equal(initial.canRename, true)
   assert.equal(initial.presentation.slide, 'youtube')
   assert.equal(initial.presentation.youtubeId, startupVideo)
   assert.match(initial.roster.people[0].name, /^Visitante /)
+  const member = await make(discordCookie(testParticipant, 'Conta do Discord'), { auth: { nickname: 'Nome não autorizado' } })
+  const authenticated = await member.connect()
+  assert.equal(authenticated.canRename, false)
+  assert.equal(authenticated.roster.people.find(person => person.id === authenticated.self).name, 'Conta do Discord')
+  assert.equal((await member.request('room:nickname', 'Outro nome')).code, 'FORBIDDEN')
+  assert.equal((await attendee.request('room:nickname', '<b>Nome</b>')).code, 'BAD_NICKNAME')
+  assert.equal((await attendee.request('room:nickname', 'x'.repeat(25))).code, 'BAD_NICKNAME')
+  assert.equal((await attendee.request('room:nickname', '  João  da Silva  ')).ok, true)
+  await eventually(() => member.read.roster.people.some(person => person.id === initial.self && person.name === 'João da Silva'))
   const initialAvatar = initial.roster.people[0].avatar
   assert.ok(audienceAvatars.includes(initialAvatar))
   assert.deepEqual(initial.available, audienceAvatars)
@@ -204,6 +214,7 @@ test('public spectators receive the startup broadcast and cannot gain crew acces
   assert.equal(restored.self, initial.self)
   assert.equal(restored.presentation.youtubeId, startupVideo)
   assert.equal(restored.roster.people.find(person => person.id === restored.self).avatar, outfit)
+  assert.equal(restored.roster.people.find(person => person.id === restored.self).name, 'João da Silva')
 })
 
 test('local Director uses an explicit loopback login after spectators are already online', async t => {

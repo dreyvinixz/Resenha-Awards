@@ -46,7 +46,9 @@ export class MediaDriver {
     if (ready) {
       const { seek, rate } = playbackCorrection(delta, playing)
       const preroll = node.paused && Math.abs(delta) > 0.055
-      if ((seek || preroll) && !node.seeking && now >= this.deadline) {
+      // Let the browser buffer the frame requested by the previous seek.
+      const canSeek = this.deadline === 0 || node.readyState >= 2
+      if ((seek || preroll) && canSeek && !node.seeking && now >= this.deadline) {
         node.currentTime = Math.min(target, duration - 0.001)
         this.deadline = now + (playing ? 360 : 95)
       }

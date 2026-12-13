@@ -33,6 +33,18 @@ function makeUnit(lead = 15, clock = Date.now) {
   return { frames, plans, controller, post, director }
 }
 
+test('plays the four ceremony MP4s on the synchronized video channel', () => {
+  const { controller, post } = makeUnit(0)
+  for (const id of ['sherex', 'endgame', 'artificialProductions', 'bobEsponja']) {
+    assert.equal(post({ action: 'media', channel: 'video', op: 'load', value: id }), null)
+    const program = controller.audience().program
+    assert.equal(program.slide, 'video')
+    assert.equal(program.media.video.asset, id)
+    assert.equal(program.media.video.at, program.screenAt)
+    assert.equal(program.media.video.playing, true)
+  }
+})
+
 test('queue changes leave Program intact and scheduled TAKE has immutable time and metadata', async () => {
   const { controller, frames, plans, post } = makeUnit(35)
   const initial = controller.desk().program

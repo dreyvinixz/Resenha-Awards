@@ -32,6 +32,7 @@ export type SharedPresentation = Program
 export interface Welcome {
   self: string
   role: Role
+  canRename?: boolean
   canTieVote?: boolean
   canDemoTieVote?: boolean
   tieVoted?: string | null
@@ -70,6 +71,7 @@ export interface ClientEvents {
   'room:input': (input: [number, number, number, number]) => void
   'room:jump': () => void
   'room:character': (id: CharacterId, ack: (result: Ack) => void) => void
+  'room:nickname': (name: string, ack: (result: Ack) => void) => void
   'room:react': (reaction: ReactionId, ack: (result: Ack) => void) => void
   'ceremony:vote': (vote: { id: string; nominee: number }, ack: (result: Ack) => void) => void
   'ceremony:answer': (enabled: boolean, ack: (result: Ack) => void) => void
