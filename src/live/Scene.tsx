@@ -2,8 +2,9 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { useStore } from 'zustand'
 import { PCFShadowMap } from 'three'
+import { PresenterLifts } from './ceremony/PresenterLifts'
 import { CeremonySet } from './ceremony/SetPieces'
-import { Avatar } from './Avatar'
+import { Avatar, LiftAvatars } from './Avatar'
 import { CameraController } from './CameraController'
 import { qualities } from './configuration'
 import { LightingController } from './lighting/LightingController'
@@ -46,24 +47,26 @@ function Runtime({ onContextLost }: { onContextLost: () => void }) {
   return null
 }
 
-export default function Scene({ onContextLost }: { onContextLost: () => void }) {
+export default function Scene({ onContextLost, monitor = false }: { onContextLost: () => void; monitor?: boolean }) {
   const quality = qualities[useStore(liveStore, state => state.show.quality)]
   return <Canvas
     className="live-canvas"
     camera={{ position: [0, 7.7, 15.28], fov: 56, near: 0.08, far: 65 }}
     gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
-    dpr={Math.min(window.devicePixelRatio, quality.dpr)}
-    shadows={quality.shadowMap ? { type: PCFShadowMap } : false}
+    dpr={monitor ? 1 : Math.min(window.devicePixelRatio, quality.dpr)}
+    shadows={!monitor && quality.shadowMap ? { type: PCFShadowMap } : false}
     fallback={<SceneMessage kind="unavailable" />}
   >
     <color attach="background" args={['#0b1120']} />
     <fog attach="fog" args={['#151b2d', 28, 53]} />
     <LightingController />
     <Seating />
-    <Avatar />
+    {!monitor && <Avatar />}
+    <PresenterLifts />
+    <LiftAvatars monitor={monitor} />
     <CeremonySet />
     <ShowEffects />
-    <PlayerController />
+    {!monitor && <PlayerController />}
     <CameraController />
     <Runtime onContextLost={onContextLost} />
   </Canvas>

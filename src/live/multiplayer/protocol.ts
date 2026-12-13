@@ -26,12 +26,15 @@ export interface Roster {
   occupied: number
 }
 
-export type Pose = [id: string, x: number, y: number, z: number, yaw: number, animation: 0 | 1 | 2, input: number]
+export type Pose = [id: string, x: number, y: number, z: number, yaw: number, animation: 0 | 1 | 2, input: number, jumpAt?: number]
 export interface Frame { tick: number; at: number; poses: Pose[] }
 export type SharedPresentation = Program
 export interface Welcome {
   self: string
   role: Role
+  canTieVote?: boolean
+  canDemoTieVote?: boolean
+  tieVoted?: string | null
   hz: number
   roster: Roster
   frame: Frame
@@ -65,8 +68,10 @@ export interface ServerEvents {
 
 export interface ClientEvents {
   'room:input': (input: [number, number, number, number]) => void
+  'room:jump': () => void
   'room:character': (id: CharacterId, ack: (result: Ack) => void) => void
   'room:react': (reaction: ReactionId, ack: (result: Ack) => void) => void
+  'ceremony:vote': (vote: { id: string; nominee: number }, ack: (result: Ack) => void) => void
   'ceremony:answer': (enabled: boolean, ack: (result: Ack) => void) => void
   'room:speak': (enabled: boolean, ack: (result: Ack) => void) => void
   'room:seat': (request: { action: 'sit' | 'stand'; id?: string }, ack: (result: Ack) => void) => void

@@ -16,6 +16,15 @@ export const seating = { rows: 4, perSide: 4, firstRowZ: 0.8, rowSpacing: 2.25, 
 export const stageBack = -16.5
 export const playerSpeed = 3.4
 export const seatReach = 1.06
+export const hasBackgroundSpectator = id => /^[CD]-\d+$/.test(id)
+export const jumpDuration = 580
+
+/** @param {number | undefined} start @param {number} now */
+export function jumpHeight(start, now) {
+  if (start === undefined || now <= start || now >= start + jumpDuration) return 0
+  const progress = (now - start) / jumpDuration
+  return 2.8 * progress * (1 - progress)
+}
 export const lightingKeys = /** @type {const} */ (['reception', 'presentation', 'nominees', 'suspense', 'winner', 'music', 'blackout'])
 export const slides = screenItems
 

@@ -1,12 +1,13 @@
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
+import { liftMarks, liftYaw, ridingLift } from '../src/live/ceremony/lift.mjs'
 import { stageAccess } from './ceremony.mjs'
 import { createShowControl } from './show-control.mjs'
 import { ceremonyMotion, characterAccess, newAnimation, react, speak, updateAnimation } from './live-characters.mjs'
 import { clips, isCharacter, isPresenterAvatar } from '../src/live/characters/catalog.mjs'
 import { createLiveTickets } from './live-tickets.mjs'
 import { nearMark } from '../src/live/show/catalog.mjs'
-import { createSeats, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
+import { createSeats, hasBackgroundSpectator, jumpDuration, liveSocketPath, move, scheduleTicks, seatReach, wrapAngle } from '../src/live/multiplayer/rules.mjs'
 
 const channel = 'auditorium'
 const controlChannel = 'show-control'
@@ -49,6 +50,15 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   const directorGuest = guestsEnabled && env.RESENHA_LIVE_GUEST_DIRECTOR_FIRST === 'true'
   const directors = idList(env.RESENHA_LIVE_DIRECTORS)
   const presenters = idList(env.RESENHA_LIVE_PRESENTERS)
+  const aliases = new Map()
+  for (const pair of (env.RESENHA_LIVE_PRESENTER_ALIASES || '').split(',')) {
+    const [alias, primary, extra] = pair.trim().split('=')
+    if (extra === undefined && /^\d{17,20}$/.test(alias) && alias !== primary
+      && !directors.has(alias) && !directors.has(primary) && !presenters.has(alias) && presenters.has(primary)) {
+      aliases.set(alias, primary)
+    }
+  }
+  const [castA, castB] = (env.RESENHA_LIVE_PRESENTER_CAST || '').split(',').map(id => id.trim())
   const guests = new Map()
   const participants = new Map()
   const seats = createSeats()
@@ -58,6 +68,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   let tick = 0
   let stateVersion = 0
   let stopTick
+  const stagedLifts = new Map()
   const io = new Server(http, {
     path: liveSocketPath, serveClient: false, transports: ['websocket'],
     pingInterval: 10000, pingTimeout: 5000, connectTimeout: 8000, maxHttpBufferSize: 2048,
@@ -66,9 +77,32 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
 
   const show = createShowControl({
     officialResults,
+    presenterCast: () => [castA, castB === castA ? undefined : castB].map(id => {
+      const person = presenters.has(id) && participants.get('discord:' + id)
+      return person?.role === 'Presenter' && person.socket ? person.id : null
+    }),
     startupYouTubeId: env.RESENHA_LIVE_STARTUP_YOUTUBE_ID,
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
+      const lift = program.ceremony?.lift
+      const mode = program.ceremony?.mode
+      if (lift && lift.id !== stagedLifts.get(mode)) {
+        stagedLifts.set(mode, lift.id)
+        let staged = false
+        lift.slots.forEach((slot, index) => {
+          const p = slot?.id && Array.from(participants.values()).find(person => person.id === slot.id)
+          if (!p || p.role !== 'Presenter') return
+          release(p)
+          const mark = liftMarks[index]
+          p.position = [mark.x, mark.y, mark.z]
+          p.yaw = liftYaw
+          p.jumpAt = 0
+          p.animation = newAnimation(lift.at, 'Idle')
+          publishAnimation(p)
+          staged = true
+        })
+        if (staged) broadcastRoster()
+      }
       io.to(channel).emit('room:show', program)
       io.to(channel).emit('show:preload', preload)
     },
@@ -86,8 +120,9 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   function identity(req) {
     const member = session(req)
     if (member && /^\d{17,20}$/.test(member.id) && Number.isFinite(member.exp)) {
-      const role = directors.has(member.id) ? 'Director' : presenters.has(member.id) ? 'Presenter' : 'Participant'
-      if (role !== 'Participant') return { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
+      const primary = aliases.get(member.id) ?? member.id
+      const role = directors.has(member.id) ? 'Director' : presenters.has(primary) ? 'Presenter' : 'Participant'
+      if (role !== 'Participant') return { key: `discord:${primary}`, name: safeName(member.name), exp: member.exp, role }
       const local = canLocalDirect(req) ? tickets.read(req, 'director') : null
       return local ?? { key: `discord:${member.id}`, name: safeName(member.name), exp: member.exp, role }
     }
@@ -129,9 +164,16 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   }
 
   function frame(now) {
-    return { tick, at: now, poses: Array.from(participants.values(), p =>
-      [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]) }
+    return { tick, at: now, poses: Array.from(participants.values(), p => {
+      const pose = [p.id, ...p.position.map(q), q(p.yaw), p.seatId ? 2 : p.moving ? 1 : 0, p.processed]
+      if (isJumping(p, now)) pose.push(p.jumpAt)
+      return pose
+    }) }
   }
+
+  const isJumping = (person, now) => now < person.jumpAt + jumpDuration
+  const inTrophyHandoff = (rehearsal, person, now) => rehearsal?.trophy.status === 'winner'
+    && (rehearsal.trophy.id === person.id || rehearsal.trophy.from === person.id) && now - rehearsal.trophy.at < 900
 
   function publishAnimation(p) {
     io.to(channel).emit('room:animation', p.id, p.animation)
@@ -179,14 +221,14 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         continue
       }
       const priorYaw = p.yaw
+      if (ridingLift(rehearsal, p.id, now) >= 0) continue
       const input = p.input
       const changingSeat = p.animation.seat && p.animation.until > now
       if (input && !changingSeat) {
         p.processed = input.seq
         p.yaw = p.seatId ? 0 : input.yaw
       }
-      const awarded = rehearsal?.trophy.status === 'winner' && (rehearsal.trophy.id === p.id || rehearsal.trophy.from === p.id)
-        && now - rehearsal.trophy.at < 900
+      const awarded = inTrophyHandoff(rehearsal, p, now)
       const valid = p.socket && input && !p.seatId && !changingSeat && !awarded && now - p.lastUpdate <= 350
       const access = stageAccess(rehearsal, p)
       p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, access.privileged, access.rehearsal))
@@ -268,7 +310,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       const slot = (Number(id) - 1) % 32
       const x = slot === 0 ? 0 : ((slot % 8) - 3.5) * 1.04
       p = { key: who.key, id, avatar: assigned, animation: newAnimation(Date.now()), nextReaction: 0, speaking: false, position: [x, 0, 11.3 + Math.floor(slot / 8) * 0.8], yaw: 0,
-        socket: null, seatId: null, moving: false, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
+        socket: null, seatId: null, moving: false, jumpAt: 0, lastUpdate: 0, processed: 0, input: null, reserveUntil: 0 }
       participants.set(who.key, p)
     }
     if (!available.includes(p.avatar)) p.avatar = assigned
@@ -301,7 +343,15 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       if (!Number.isSafeInteger(seq) || seq <= (p.input?.seq ?? p.processed) || seq > 1000000000
         || !axis(forward) || !axis(strafe) || !Number.isFinite(yaw) || Math.abs(yaw) > Math.PI + 0.001) return
       p.lastUpdate = Date.now()
+      if (ridingLift(show.ceremonyState(), p.id, p.lastUpdate) >= 0) return
       p.input = { seq, forward, strafe, yaw: wrapAngle(yaw) }
+    })
+
+    socket.on('room:jump', () => {
+      const now = Date.now()
+      if (p.seatId || isJumping(p, now) || (p.animation.seat && p.animation.until > now)
+        || inTrophyHandoff(show.ceremonyState(), p, now) || ridingLift(show.ceremonyState(), p.id, now) >= 0) return
+      p.jumpAt = now + 70
     })
 
     socket.on('room:seat', (request, ack) => {
@@ -316,9 +366,10 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
         release(p)
         p.animation = newAnimation(now, 'StandUp', 1, { seat, phase: phase / 1000, until: now + Math.max(200, clips.StandUp - phase) })
       } else if (request?.action === 'sit') {
+        if (isJumping(p, now)) return reply(ack, 'BUSY')
         const seat = seatById.get(request.id)
         if (!seat) return reply(ack, 'BAD_SEAT')
-        if (p.seatId || seat.occupant) return reply(ack, 'OCCUPIED')
+        if (p.seatId || seat.occupant || hasBackgroundSpectator(seat.id)) return reply(ack, 'OCCUPIED')
         const [x, y, z] = p.position
         if (Math.abs(y - seat.position[1]) > 0.3 || Math.hypot(x - seat.position[0], z - seat.position[2]) > seatReach) return reply(ack, 'TOO_FAR')
         seat.occupant = p.id
@@ -353,6 +404,9 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       if (!code) publishAnimation(p)
       reply(ack, code)
     })
+    const canDemoTieVote = guestsEnabled && localRequest(socket.request)
+    const tieVoter = p.key.startsWith('discord:') || (canDemoTieVote && p.key.startsWith('guest:')) ? p.key : null
+    socket.on('ceremony:vote', (request, ack) => reply(ack, show.voteTie(tieVoter, request)))
     socket.on('ceremony:answer', (enabled, ack) => reply(ack, show.respondToWinner(p, enabled)))
     socket.on('room:speak', (enabled, ack) => {
       const now = Date.now()
@@ -396,6 +450,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     const { program, pending, preload } = show.audience()
     socket.emit('room:welcome', { self: p.id, role: p.role, hz, roster: roster(), frame: frame(Date.now()),
       presentation: program, pending, preload, available,
+      canTieVote: Boolean(tieVoter), canDemoTieVote, tieVoted: show.tieVoted(tieVoter),
       animations: Array.from(participants.values(), person => [person.id, person.animation]) })
     broadcastRoster()
     stopTick ??= scheduleTicks(hz, step)

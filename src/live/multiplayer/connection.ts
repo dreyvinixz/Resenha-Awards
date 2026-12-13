@@ -1,3 +1,4 @@
+import { liftMarks, liftYaw, ridingLift } from '../ceremony/lift.mjs'
 import { io, type Socket } from 'socket.io-client'
 import { createStore } from 'zustand/vanilla'
 import { liveStore, type Seat } from '../state'
@@ -13,6 +14,7 @@ export const connectionStore = createStore(() => ({
   status: 'connecting' as Status,
   self: null as string | null,
   role: null as Role | null,
+  canTieVote: false, canDemoTieVote: false, tieVoted: null as string | null,
   people: [] as Person[],
   occupied: 0, capacity: 32, latency: null as number | null,
   available: [] as CharacterId[],
@@ -66,9 +68,10 @@ export function canPresent() {
       && ['reveal', 'invitation', 'trophy', 'speech'].includes(state.phase))
 }
 export function inHandoff(now: number) {
-  const trophy = showStore.getState().program?.ceremony?.trophy
+  const ceremony = showStore.getState().program?.ceremony
+  const trophy = ceremony?.trophy
   const self = connectionStore.getState().self
-  return Boolean(trophy?.status === 'winner' && (trophy.id === self || trophy.from === self) && now - trophy.at < 900)
+  return ridingLift(ceremony, self, now) >= 0 || Boolean(trophy?.status === 'winner' && (trophy.id === self || trophy.from === self) && now - trophy.at < 900)
 }
 
 function snap(position: readonly [number, number, number], yaw: number) {
@@ -106,6 +109,7 @@ function applyRoster(roster: Roster) {
 }
 
 function forgetRoom() {
+  actor.jumpAt = undefined
   copies.clear()
   animations.clear()
   remoteIds.clear()
@@ -116,12 +120,22 @@ function forgetRoom() {
   connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null, available: [], animation: null })
 }
 
-function applyShow(show: SharedPresentation) {
-  if (show.version <= showVersion) return
+export function applyShow(show: SharedPresentation, reset = false) {
+  if (!reset && show.version <= showVersion) return
   showVersion = show.version
   showStore.setState(state => ({ program: show, pending: state.pending && state.pending.version > show.version ? state.pending : null }))
   const current = liveStore.getState().show
-  const cue = shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
+  const self = connectionStore.getState().self
+  const lift = show.ceremony?.lift
+  const slot = lift && lift.id !== shown?.ceremony?.lift?.id
+    ? ridingLift(show.ceremony, self, Math.max(lift.at, roomTime())) : -1
+  if (slot >= 0) {
+    const mark = liftMarks[slot]
+    snap([mark.x, mark.y, mark.z], liftYaw)
+    liveStore.setState({ seated: null, nearby: null })
+    correction = null
+  }
+  const cue = !reset && shown?.cue.startedAt === show.cue.startedAt && shown.cue.preset === show.cue.preset ? current.lighting.cue : show.cue
   shown = show
   liveStore.setState({ show: { ...current, slide: show.slide, lighting: {
     ...current.lighting, cue, previous: show.previous, motionAt: show.motionAt, motionSeconds: show.motionSeconds,
@@ -156,8 +170,9 @@ function acceptFrame(frame: Frame, forced = false) {
   lastTick = frame.tick
   const { self } = connectionStore.getState()
   for (const pose of frame.poses) {
-    const [id, x, y, z, yaw, , seq] = pose
+    const [id, x, y, z, yaw, , seq, jumpAt] = pose
     if (id === self) {
+      actor.jumpAt = jumpAt
       if (forced) snap([x / 1000, y / 1000, z / 1000], yaw / 1000)
       if (liveStore.getState().seated) continue
       const predicted: [number, number, number] = [x / 1000, y / 1000, z / 1000]
@@ -209,7 +224,9 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   simulatedAt = performance.now()
   Object.assign(input, { strafe: 0, forward: 0, yaw: 0, at: simulatedAt })
   seedClock(welcome.frame.at)
-  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null, available: welcome.available ?? [], animation: null })
+  connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null,
+    available: welcome.available ?? [], animation: null, canTieVote: Boolean(welcome.canTieVote),
+    canDemoTieVote: Boolean(welcome.canDemoTieVote), tieVoted: welcome.tieVoted ?? null })
   applyRoster(welcome.roster)
   for (const [id, value] of welcome.animations ?? []) receiveAnimation(id, value)
   applyShow(welcome.presentation)
@@ -370,6 +387,22 @@ function actionResult(error: Error | null, result?: Ack) {
   })
 }
 
+export async function voteInCeremony(id: string, nominee: number): Promise<string | null> {
+  if (!socket?.connected || !canWalk()) return 'Conexão indisponível. Tente novamente.'
+  try {
+    const result = await socket.timeout(2200).emitWithAck('ceremony:vote', { id, nominee })
+    if (result.ok || result.code === 'ALREADY_VOTED') {
+      connectionStore.setState({ tieVoted: id })
+      return null
+    }
+    if (result.code === 'DISCORD_REQUIRED') return 'Entre com Discord para votar.'
+    if (result.code === 'POLL_CLOSED') return 'A votação está pausada ou encerrada.'
+    return 'O voto não pôde ser confirmado.'
+  } catch {
+    return 'Sem confirmação do voto. Tente novamente.'
+  }
+}
+
 export function answerCeremonyInvite(enabled: boolean) {
   if (canWalk()) socket?.timeout(2200).emit('ceremony:answer', enabled, actionResult)
 }
@@ -379,6 +412,11 @@ export function selectCharacter(id: CharacterId) {
 }
 export function reactInRoom(id: ReactionId) {
   if (canWalk()) socket?.timeout(2200).emit('room:react', id, actionResult)
+}
+
+export function jumpInRoom() {
+  const { seated, show } = liveStore.getState()
+  if (canWalk() && !seated && show.camera !== 'official') socket?.emit('room:jump')
 }
 export function setPresentationGesture(enabled: boolean) {
   if (canWalk()) socket?.timeout(2200).emit('room:speak', enabled, actionResult)

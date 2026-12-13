@@ -229,11 +229,22 @@ const http = createServer(async (req,res) => {
 let officialResults = null;
 if (votingClosed) {
   try {
-    const ballots = (await store.list()).map(row => ({choices:JSON.parse(row.selections)}));
-    officialResults = tallyFinalBallots(ballots).map(({counts}) => {
-      const max = Math.max(0, ...counts);
-      return counts.flatMap((count, nominee) => max > 0 && count === max ? [nominee] : []);
-    });
+    const configuredLeaders = process.env.RESENHA_LIVE_OFFICIAL_LEADERS;
+    if (configuredLeaders) {
+      const approved = JSON.parse(configuredLeaders);
+      if (!approved || Object.keys(approved).length !== finalCategories.length) throw new Error('Apuração incompleta.');
+      officialResults = finalCategories.map(({name, options}) => {
+        const leaders = Array.isArray(approved[name]) ? approved[name].map(candidate => options.indexOf(candidate)) : null;
+        if (!leaders || leaders.some(index => index < 0) || new Set(leaders).size !== leaders.length) throw new Error('Apuração inválida.');
+        return leaders;
+      });
+    } else {
+      const ballots = (await store.list()).map(row => ({choices:JSON.parse(row.selections)}));
+      officialResults = tallyFinalBallots(ballots).map(({counts}) => {
+        const max = Math.max(0, ...counts);
+        return counts.flatMap((count, nominee) => max > 0 && count === max ? [nominee] : []);
+      });
+    }
   } catch {
     console.error('Apuração da cerimônia indisponível. O modo oficial permanece desabilitado.');
   }

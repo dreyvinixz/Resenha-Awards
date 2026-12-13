@@ -6,7 +6,7 @@ export const candidates = [
   {name:'Marcelo', image:'/assets/cenario1/Imagem%20do%20ChatGPT%2024%20de%20nov.%20de%202026,%2002_52_59-2.png'},
 ];
 export const portraits = [...candidates,
-  {name:'Digo',image:'/assets/CHARACTERS/Digo%20-%20Ficha%20de%20personagem.png',isSheet:true},
+  {name:'Digo',image:'/assets/CHARACTERS/Digo%20-%20Ficha%20de%20personagem.png',isSheet:true,ceremonyCrop:{x:145,y:0,width:340,height:261}},
   {name:'Thigas',image:'/assets/cenario1/Guerreiro%20Cibern%C3%A9tico%20em%20Armadura%20Negra.png'},
   {name:'Valinks',image:'/assets/cenario1/Imagem%20do%20ChatGPT%2024%20de%20nov.%20de%202026,%2002_52_59-3.png'},
   {name:'Max',image:'/assets/cenario1/Imagem%20do%20ChatGPT%2024%20de%20nov.%20de%202026,%2002_53_00-4.png'},

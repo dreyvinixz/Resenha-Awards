@@ -9,6 +9,7 @@ import { Stage } from '../Stage'
 import { liveStore } from '../state'
 import { roomTime } from '../multiplayer/connection'
 import { effectWeight } from '../show/effects'
+import { cyclePhaseMs, sampleStageCycle } from '../show/stage-cycle.mjs'
 import { showStore } from '../show/showState'
 import { damp, silentBands, type AudioBands } from './AudioAnalysis'
 import { lightingAudio } from './AudioAnalyzer'
@@ -17,6 +18,7 @@ import { lightingPresets } from './LightingPresets'
 import { lightingMotionTime, type LightingCue } from './LightingState'
 import { cueBlend, mix, sampleLightingCue, unit, type LightingMoment } from './LightingTimeline'
 import { fixtures, MovingHead } from './MovingHead'
+import { createRoomWash } from './RoomWash'
 
 const colorKeys = ['left', 'right', 'key', 'ambient', 'trim'] as const
 const audioKeys = ['bass', 'mid', 'treble', 'energy', 'beat'] as const
@@ -61,7 +63,7 @@ function paintLook(out: LightingFrame, moment: LightingMoment, phase: number, mo
   out.audience = look.audience * intensity
   out.key = look.key * strength * (1 + bass)
   out.side = look.side * strength * (1 + music.mid * 0.12)
-  out.atmosphere = Math.min(0.31, look.beam * strength * atmosphere * (0.16 + music.energy * 0.06))
+  out.atmosphere = Math.min(0.31, look.beam * strength * atmosphere * (0.21 + music.energy * 0.06))
   out.pool = Math.min(0.20, look.beam * strength * atmosphere * 0.105)
   out.lens = Math.min(1.42, look.beam * strength * (1 + music.treble * 0.12))
   out.width = look.width * mix(0.52, 1, expansion)
@@ -90,9 +92,10 @@ function createAccentMaterials() {
     floorTrim: [basic(0xb08867), basic(0x655b73)],
     rings: [basic(0x644b62), basic(0xb8713c), basic(0x644b62)],
     screenTrim: [basic(0xe2a365), basic(0x9b8ec6)],
-    aisle: basic(0x5686cd),
-    ceiling: basic(0x397ccf),
-    wall: [basic(0x425993), basic(0x4a396e)],
+    aisle: series(6).map(() => basic(0x5686cd)),
+    ceiling: series(6).map(() => basic(0x397ccf)),
+    wall: series(4).map(() => basic(0x425993)),
+    wash: [createRoomWash(false), createRoomWash(true)],
   }
 }
 
@@ -105,9 +108,11 @@ function updateAccents(accents: LightingAccents, frame: LightingFrame, base: Col
   const { colors, spark, ripple } = frame
   accents.stairs.forEach(({ line, lip }, i) => {
     const gold = i === accents.stairs.length - 1
-    const brightness = Math.max(0.11, frame.stair * (1 + spark * Math.sin(ripple - i * 0.74)))
-    tint(line, gold ? 0xfac489 : 0x6da5ff, gold ? colors.key : colors.trim, 0.51, brightness)
-    tint(lip, gold ? 0xf4bc7f : 0x437cde, gold ? colors.key : colors.trim, 0.40, brightness)
+    const wave = 1 + spark * 2.3 * Math.sin(ripple - i * .9)
+    const brightness = Math.max(.10, frame.stair * wave)
+    const palette = gold ? colors.key : colors.trim
+    tint(line, 0xe5d9d4, palette, .94, brightness)
+    tint(lip, 0xcab7aa, palette, .94, brightness * .86)
   })
   accents.arches.forEach((rails, side) => {
     const color = side === 0 ? colors.left : colors.right
@@ -128,10 +133,32 @@ function updateAccents(accents: LightingAccents, frame: LightingFrame, base: Col
     tint(material, i === 1 ? 0xb8713c : 0x644b62, colors.key, i === 1 ? 0.40 : 0.23, frame.architecture * (1 + spark * 0.5)))
   tint(accents.screenTrim[0], 0xe2a365, colors.key, 0.42, frame.architecture)
   tint(accents.screenTrim[1], 0x9b8ec6, colors.right, 0.30, frame.architecture)
-  tint(accents.aisle, 0x5686cd, colors.trim, 0.18, Math.max(0.31, Math.min(1, frame.architecture)))
-  tint(accents.ceiling, 0x397ccf, colors.left, 0.35, frame.architecture)
-  tint(accents.wall[0], 0x425993, colors.trim, 0.22, Math.max(0.23, frame.architecture))
-  tint(accents.wall[1], 0x4a396e, colors.right, 0.22, frame.architecture)
+  for (let index = 0; index < accents.aisle.length; index++) {
+    const side = index < 3 ? colors.left : colors.right
+    const depth = index % 3
+    const phase = ripple - depth * 1.65 + (index < 3 ? 0 : .48)
+    const wave = Math.sin(phase) * spark
+    const aisle = accents.aisle[index]
+    aisle.color.copy(colors.trim).lerp(side, .36 + wave)
+      .multiplyScalar(Math.max(.16, frame.architecture * (.60 + 1.3 * wave)))
+    const ceiling = accents.ceiling[index]
+    ceiling.color.copy(side).lerp(colors.key, .40 + wave * 1.35)
+      .multiplyScalar(frame.architecture * (.72 + 1.45 * wave))
+  }
+  for (let side = 0; side < 2; side++) {
+    const palette = side === 0 ? colors.left : colors.right
+    accents.wall[side * 2].color.copy(colors.trim).lerp(palette, .48)
+      .multiplyScalar(Math.max(.16, frame.architecture * .48))
+    accents.wall[side * 2 + 1].color.copy(palette).lerp(colors.key, .16)
+      .multiplyScalar(frame.architecture * (.44 + spark * Math.cos(ripple + side * 1.65)))
+  }
+  accents.wash.forEach(({ uniforms }, index) => {
+    uniforms.left.value.copy(colors.left).lerp(colors.trim, index ? .12 : .50)
+    uniforms.right.value.copy(colors.right).lerp(colors.trim, index ? .12 : .50)
+    uniforms.level.value = frame.architecture * (index ? .17 : .105)
+    uniforms.phase.value = ripple
+    uniforms.motion.value = Math.min(1, spark * 6)
+  })
 }
 
 function Dust({ count, frame }: { count: number; frame: LightingFrame }) {
@@ -190,7 +217,7 @@ export function LightingController() {
     halo.dispose()
     accents.stairs.forEach(({ line, lip }) => { line.dispose(); lip.dispose() })
     const materials = [...accents.arches.flat(), ...accents.portals, ...accents.portalDetail.flat(), ...accents.floorTrim,
-      ...accents.rings, ...accents.screenTrim, ...accents.wall, accents.aisle, accents.ceiling]
+      ...accents.rings, ...accents.screenTrim, ...accents.wall, ...accents.aisle, ...accents.ceiling, ...accents.wash]
     materials.forEach(material => material.dispose())
   }, [hardware, halo, accents])
 
@@ -206,31 +233,43 @@ export function LightingController() {
     r.intensity = damp(r.intensity, settings.intensity, 6, dt)
     r.atmosphere = damp(r.atmosphere, settings.atmosphere, 5, dt)
     r.sensitivity = damp(r.sensitivity, settings.sensitivity, 6, dt)
-    const phase = lightingMotionTime(lighting, now)
+    const program = showStore.getState().program
+    const cycleTime = Math.max(program?.lightCycle?.at ?? 0, program?.ceremony?.pausedAt ?? now)
+    const cycle = program?.lightCycle ? sampleStageCycle(program.lightCycle.at, cycleTime) : null
+    const phase = lightingMotionTime(lighting, cycle ? cycleTime : now)
     const bands = lightingAudio.sample(performance.now())
     const signal = settings.reactive ? bands : silentBands
     for (const key of audioKeys) r.audio[key] = damp(r.audio[key], signal[key], 5.5, dt)
     const evaluate = (shot: LightingCue, frame: LightingFrame) => {
-      const moment = sampleLightingCue(shot, now, r.moment)
+      const moment = sampleLightingCue(shot, cycle ? cycleTime : now, r.moment)
       paintLook(frame, moment, phase, r.movement, r.intensity, r.atmosphere, r.sensitivity, r.audio)
-      if (moment.returnBlend > 0) {
+      if (!cycle && moment.returnBlend > 0) {
         const amount = moment.returnBlend
         sampleLightingCue({ preset: 'presentation', startedAt: shot.startedAt }, now, moment)
         paintLook(r.backToPresentation, moment, phase, r.movement, r.intensity, r.atmosphere, r.sensitivity, r.audio)
         mixFrame(frame, frame, r.backToPresentation, amount)
       }
     }
-    const program = showStore.getState().program
-    const duration = program?.lightTransition.ms ?? 1850
-    const cross = duration ? cueBlend((now - cue.startedAt) * 1850 / duration) : 1
-    evaluate(cue, r.target)
-    if (r.cue !== cue) {
-      if (r.cue) mixFrame(r.origin, r.current, r.current, 1)
-      else if (previous && cross < 1) evaluate(previous, r.origin)
-      else mixFrame(r.origin, r.target, r.target, 1)
-      r.cue = cue
+    if (cycle?.previous) {
+      evaluate({ preset: cycle.current.preset, startedAt: cycle.startedAt }, r.target)
+      if (cycle.blend < 1) {
+        evaluate({ preset: cycle.previous.preset, startedAt: cycle.startedAt - cyclePhaseMs }, r.origin)
+        mixFrame(r.current, r.origin, r.target, cycle.blend)
+      } else mixFrame(r.current, r.target, r.target, 1)
+    } else {
+      const duration = program?.lightTransition.ms ?? 1850
+      const startedAt = cycle?.startedAt ?? cue.startedAt
+      const elapsed = (cycle ? cycleTime : now) - startedAt
+      const cross = duration ? cueBlend(elapsed * 1850 / duration) : 1
+      evaluate(cycle ? { preset: cue.preset, startedAt } : cue, r.target)
+      if (r.cue !== cue) {
+        if (r.cue) mixFrame(r.origin, r.current, r.current, 1)
+        else if (previous && cross < 1) evaluate(previous, r.origin)
+        else mixFrame(r.origin, r.target, r.target, 1)
+      }
+      mixFrame(r.current, r.origin, r.target, cross)
     }
-    mixFrame(r.current, r.origin, r.target, cross)
+    r.cue = cue
     const frame = r.current
     const dark = effectWeight(program, 'blackout', now)
     const gold = effectWeight(program, 'gold', now)
@@ -241,6 +280,7 @@ export function LightingController() {
         frame.colors.key.lerp(r.base, gold * 0.85)
         frame.colors.left.lerp(r.base, gold * 0.72)
         frame.colors.right.lerp(r.base, gold * 0.72)
+        frame.colors.trim.lerp(r.base, gold * 0.78)
       }
       frame.ambient = Math.max(0.22, frame.ambient * (1 - dark * 0.87))
       frame.audience *= 1 - dark * 0.95

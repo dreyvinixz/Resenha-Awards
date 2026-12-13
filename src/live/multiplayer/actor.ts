@@ -8,4 +8,5 @@ export const actor = {
   gait: 0,
   moving: 0,
   walking: false,
+  jumpAt: undefined as number | undefined,
 }

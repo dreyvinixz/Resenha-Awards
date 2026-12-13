@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
+import { showStore } from './show/showState.ts'
 import { cameras, qualities, seating, slides, type CameraMode, type Slide, type Vec3 } from './configuration.ts'
-import { createSeats, seatReach } from './multiplayer/rules.mjs'
+import { createSeats, hasBackgroundSpectator, seatReach } from './multiplayer/rules.mjs'
 
 export { createSeats, walkable } from './multiplayer/rules.mjs'
 
@@ -23,7 +24,7 @@ export function nearestSeat(seats: readonly Seat[], x: number, z: number) {
   let best = seatReach
   for (const seat of seats) {
     const distance = Math.hypot(seat.position[0] - x, seat.position[2] - z)
-    if (!seat.occupant && distance <= best) {
+    if (!seat.occupant && !hasBackgroundSpectator(seat.id) && distance <= best) {
       nearest = seat
       best = distance
     }
@@ -38,7 +39,7 @@ export function applySeatCommand(seats: readonly Seat[], command: SeatCommand, p
   const seat = seats.find(item => item.id === command.seatId)
   if (!seat) return seats
   if (command.type === 'sit') {
-    if (seat.occupant || seats.some(item => item.occupant === command.participantId)
+    if (seat.occupant || hasBackgroundSpectator(seat.id) || seats.some(item => item.occupant === command.participantId)
       || Math.abs(position[1] - seat.position[1]) > 0.3
       || Math.hypot(position[0] - seat.position[0], position[2] - seat.position[2]) > seatReach) return seats
   } else if (seat.occupant !== command.participantId) return seats
@@ -99,8 +100,9 @@ export const liveStore = createLiveStore()
 
 export function direct(command: ShowCommand) {
   const { show } = liveStore.getState()
-  if (command.type === 'camera' && command.value === 'official' && document.pointerLockElement) {
-    document.exitPointerLock()
+  if (command.type === 'camera') {
+    if (showStore.getState().youtubeFocus !== null) showStore.setState({ youtubeFocus: null })
+    if (command.value === 'official' && document.pointerLockElement) document.exitPointerLock()
   }
   liveStore.setState({ show: applyShowCommand(show, command) })
 }

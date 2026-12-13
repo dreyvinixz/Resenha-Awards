@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cameras, floorHeight, qualities, seating, slides } from './configuration.ts'
 import { applySeatCommand, applyShowCommand, createLiveStore, createSeats, nearestSeat, walkable } from './state.ts'
+import { hasBackgroundSpectator } from './multiplayer/rules.mjs'
 
 test('creates 32 uniquely identified seats and accepts a different layout', () => {
   const seats = createSeats()
@@ -18,11 +19,20 @@ test('finds available seats within reach and keeps exit positions walkable', () 
   const seats = createSeats()
   for (const seat of seats) {
     const [x, y, z] = seat.exit
-    assert.equal(nearestSeat(seats, x, z)?.id, seat.id)
+    assert.equal(nearestSeat(seats, x, z)?.id, hasBackgroundSpectator(seat.id) ? undefined : seat.id)
     assert.equal(walkable(x, z, y, seats), true)
     assert.equal(walkable(seat.position[0], seat.position[2], y, seats), false)
   }
   assert.equal(nearestSeat(seats, 0, 11.3), undefined)
+})
+
+test('keep both front rows for participants and fill both rear rows with the background audience', () => {
+  const seats = createSeats()
+  assert.equal(seats.filter(seat => ['A', 'B'].includes(seat.row) && !hasBackgroundSpectator(seat.id)).length, 16)
+  assert.deepEqual(seats.filter(seat => hasBackgroundSpectator(seat.id)).map(seat => seat.id),
+    seats.filter(seat => ['C', 'D'].includes(seat.row)).map(seat => seat.id))
+  const reserved = seats.find(seat => hasBackgroundSpectator(seat.id))
+  assert.equal(applySeatCommand(seats, { type: 'sit', seatId: reserved.id, participantId: 'p1' }, reserved.exit), seats)
 })
 
 test('validates occupancy, reach, duplicate claims and release ownership', () => {

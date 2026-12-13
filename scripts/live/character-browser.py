@@ -101,10 +101,10 @@ def scenario(args):
             has_avatar(presenter, 'jota', 'Walk')
         finally:
             viewer.keyboard.up('W')
-        walk_to(viewer, 2, 6.63)
+        walk_to(viewer, 2, 2.09)
         walk_to(viewer, 0, 1.95)
         viewer.keyboard.press('E')
-        expect(viewer.locator('.live-seat')).to_contain_text('D-5')
+        expect(viewer.locator('.live-seat')).to_contain_text('B-5')
         has_avatar(viewer, 'jota', 'SeatedIdle')
         viewer.get_by_role('button', name='Reações').click()
         presenter.get_by_role('button', name='Reações').click()

@@ -28,6 +28,8 @@ Abra `http://127.0.0.1:5197/live/` em navegadores ou perfis independentes. Cliqu
 | `RESENHA_LIVE_HZ` | 20 Hz, configurável entre 5 e 40 Hz. |
 | `RESENHA_LIVE_GRACE_MS` | 12.000 ms para recuperar a vaga e o assento após queda do transporte. Aceita 500 a 60.000 ms. |
 | `RESENHA_LIVE_DIRECTORS` e `RESENHA_LIVE_PRESENTERS` | Listas de IDs Discord separadas por vírgulas. Sem entrada em uma lista, o papel é Participant. |
+| `RESENHA_LIVE_PRESENTER_ALIASES` | Pares `idAlternativo=idPrincipal` separados por vírgulas. A conta principal deve constar na lista de apresentadores. As duas contas compartilham a mesma vaga e a entrada mais recente assume a sessão. |
+| `RESENHA_LIVE_PRESENTER_CAST` | IDs principais na ordem das marcas A e B. A Central preenche as vagas disponíveis com os apresentadores conectados. |
 | `RESENHA_LIVE_LOCAL_GUESTS` | Desligado por padrão. Só funciona com servidor e origem locais, fora de produção e fora do Render. |
 | `RESENHA_LIVE_GUEST_DIRECTOR_FIRST` | Opcional e restrito ao modo local. Atribui Director exclusivamente ao primeiro ticket emitido pelo servidor. |
 | `RESENHA_DEV_API_PORT` | Porta da API e do proxy Vite durante o dev. Padrão 4175. |

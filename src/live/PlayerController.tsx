@@ -4,8 +4,8 @@ import { MathUtils } from 'three'
 import { cameraModes } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
-import { canPresent, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, roomTime, setMovement } from './multiplayer/connection'
-import { move } from './multiplayer/rules.mjs'
+import { canPresent, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, jumpInRoom, roomTime, setMovement } from './multiplayer/connection'
+import { jumpDuration, move } from './multiplayer/rules.mjs'
 import { clearTouchMovement, interactWithSeat, touchMovement } from './playerInput'
 
 export { actor } from './multiplayer/actor'
@@ -33,6 +33,10 @@ export function PlayerController() {
       if (movementKeys.includes(event.code)) {
         event.preventDefault()
         pressed.add(event.code)
+      }
+      if (event.code === 'Space') {
+        event.preventDefault()
+        if (!event.repeat) jumpInRoom()
       }
       if (event.code === 'KeyE' && !event.repeat) interactWithSeat()
     }
@@ -122,7 +126,8 @@ export function PlayerController() {
     actor.walking = moving
     actor.moving = MathUtils.damp(actor.moving, moving ? 1 : 0, 12, dt)
     actor.gait += dt * 11 * actor.moving
-    const candidate = active && !seated ? nearestSeat(seats, position[0], position[2]) ?? null : null
+    const jumping = actor.jumpAt !== undefined && roomTime() < actor.jumpAt + jumpDuration
+    const candidate = active && !seated && !jumping ? nearestSeat(seats, position[0], position[2]) ?? null : null
     if (candidate !== nearby) liveStore.setState({ nearby: candidate })
   }, -3)
 

@@ -9,7 +9,7 @@ export const specialEffects = /** @type {const} */ ({
 })
 export const screenItems = /** @type {const} */ ({
   logo: 'Logotipo', opening: 'Abertura', category: 'Categoria', gallery: 'Galeria de slides',
-  youtube: 'YouTube ao vivo', video: 'Vídeo sincronizado', text: 'Texto de apresentação', image: 'Imagem da cerimônia',
+  youtube: 'Vídeo ou live do YouTube', video: 'Vídeo sincronizado', text: 'Texto de apresentação', image: 'Imagem da cerimônia',
   gif: 'Vinheta animada (GIF)', waiting: 'Tela de espera', presenters: 'Apresentadores',
   finalists: 'Finalistas demonstrativos', winner: 'Vencedor demonstrativo', closing: 'Encerramento',
 })
@@ -36,4 +36,4 @@ export const marks = /** @type {const} */ ([
   { name: 'Apresentação B', x: 6.2, z: -10.4 },
 ])
 export const nearMark = (x, z, radius = 1.2) => marks.some(mark => Math.hypot(x - mark.x, z - mark.z) < radius)
-export const effectDurations = { confetti: 6500, applause: 3400, smoke: 8000, blackout: 3200, gold: 6200, highlight: 5500 }
+export const effectDurations = { confetti: 6500, applause: 3400, smoke: 4500, blackout: 3200, gold: 6200, highlight: 5500 }

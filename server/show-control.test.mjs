@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { io } from 'socket.io-client'
+import { cycleFadeMs, cyclePhaseMs, sampleStageCycle, stageCycle } from '../src/live/show/stage-cycle.mjs'
 import { parseYouTubeId } from '../src/live/show/youtube.mjs'
 import { createShowControl } from './show-control.mjs'
 import { playbackCorrection, playbackDrift, mediaPosition } from '../src/live/show/timing.mjs'
@@ -23,10 +24,10 @@ test('transport computes pause, loop and late joins from the same timeline', () 
   assert.equal(playbackCorrection(0.01, false).seek, false)
 })
 
-function makeUnit(lead = 15) {
+function makeUnit(lead = 15, clock = Date.now) {
   const frames = []
   const plans = []
-  const controller = createShowControl({ lead, onProgram: state => frames.push(state), onScheduled: state => plans.push(state), onDesk: () => {} })
+  const controller = createShowControl({ lead, clock, onProgram: state => frames.push(state), onScheduled: state => plans.push(state), onDesk: () => {} })
   const director = { key: 'test-director', name: 'Diretora', role: 'Director' }
   const post = (value, actor = director) => controller.command(actor, { id: randomUUID(), revision: controller.desk().revision, ...value })
   return { frames, plans, controller, post, director }
@@ -43,6 +44,9 @@ test('queue changes leave Program intact and scheduled TAKE has immutable time a
   assert.equal(plans[0].startsAt - plans[0].issuedAt, 35)
   await eventually(() => frames.length === 1, 'TAKE não chegou')
   assert.equal(frames[0].scene.id, 'opening')
+  assert.equal(frames[0].panorama.look, 'prism')
+  assert.equal(frames[0].panorama.at, frames[0].startsAt)
+  assert.equal(frames[0].panorama.previous.look, 'bronze')
   assert.equal(frames[0].media.video.asset, 'clip')
   assert.equal(frames[0].media.music.at, frames[0].startsAt)
   assert.ok(frames[0].eventId)
@@ -72,13 +76,17 @@ test('takes a YouTube source live, rejects raw URLs and clears it when stopped',
   assert.equal(parseYouTubeId('https://www.youtube.com/watch?v=' + id), id)
   assert.equal(parseYouTubeId('https://youtu.be/' + id), id)
   assert.equal(parseYouTubeId('https://www.youtube.com/live/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com/shorts/' + id), id)
+  assert.equal(parseYouTubeId('https://www.youtube.com/shorts/' + id + '/extra'), undefined)
   assert.equal(parseYouTubeId('https://www.youtube.com.evil.invalid/watch?v=' + id), undefined)
   const draft = { screen: 'youtube', light: 'presentation', intensity: 1, speed: 1, camera: 'screen',
     tracks: { music: 'theme' }, transition: 'cut', transitionMs: 0, youtubeId: id }
   assert.equal(post({ action: 'take', cueId: 'opening', draft }, { ...director, role: 'Participant' }), 'FORBIDDEN')
   assert.equal(post({ action: 'take', cueId: 'opening', draft: { ...draft, youtubeId: 'https://youtu.be/' + id } }), 'BAD_SHOW')
-  assert.equal(post({ action: 'take', cueId: 'opening', draft }), null)
+  assert.equal(post({ action: 'take', cueId: 'opening', draft: { ...draft, panorama: 'url-arbitraria' } }), 'BAD_SHOW')
+  assert.equal(post({ action: 'take', cueId: 'opening', draft: { ...draft, panorama: 'cobalt' } }), null)
   assert.equal(controller.audience().program.youtubeId, id)
+  assert.equal(controller.audience().program.panorama.look, 'cobalt')
   assert.equal(controller.audience().program.media.music.asset, null)
   assert.equal(post({ action: 'stop' }), null)
   assert.equal(controller.audience().program.youtubeId, null)
@@ -99,6 +107,89 @@ test('offers an external live preview while retaining the rehearsal phase', () =
   assert.deepEqual(controller.audience().program.ceremony, before.ceremony)
 })
 
+test('adjusts only the live lighting while a ceremony and its media are running', () => {
+  const { controller, director, post } = makeUnit(0)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  assert.equal(post({ action: 'ceremony', op: 'advance' }), null)
+  const before = controller.audience().program
+  const lighting = { action: 'lighting', preset: 'winner', intensity: 1.15, speed: .65, transitionMs: 900 }
+  assert.equal(post(lighting, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post({ ...lighting, speed: 2 }), 'BAD_SHOW')
+  assert.equal(post(lighting), null)
+  const after = controller.audience().program
+  assert.equal(after.cue.preset, 'winner')
+  assert.equal(after.intensity, 1.15)
+  assert.equal(after.speed, .65)
+  assert.deepEqual(after.lightTransition, { type: 'dissolve', ms: 900 })
+  assert.equal(after.previous, before.cue)
+  for (const field of ['scene', 'ceremony', 'slide', 'screenAt', 'screenTransition', 'panorama', 'media', 'effects', 'camera', 'youtubeId']) {
+    assert.equal(after[field], before[field], field)
+  }
+})
+
+test('cycles existing stage looks with a shared clock and dissolves at wraparound', () => {
+  const start = 10000
+  const first = sampleStageCycle(start, start - 20)
+  assert.equal(first.current, stageCycle[0])
+  assert.equal(first.previous, null)
+  for (let i = 1; i <= stageCycle.length; i++) {
+    const onset = start + i * cyclePhaseMs
+    const fade = sampleStageCycle(start, onset + cycleFadeMs / 2)
+    assert.equal(fade.startedAt, onset)
+    assert.equal(fade.current, stageCycle[i % stageCycle.length])
+    assert.equal(fade.previous, stageCycle[i - 1])
+    assert.equal(fade.blend, 0.5)
+    assert.equal(sampleStageCycle(start, onset + cycleFadeMs).blend, 1)
+  }
+})
+
+test('authorizes the live cycle and keeps media and camera running until a fixed preset or TAKE', () => {
+  let now = 10000
+  const { controller, director, post } = makeUnit(0, () => now)
+  const lighting = { action: 'lighting', preset: 'cycle', intensity: 1, speed: 1, transitionMs: 900 }
+  assert.equal(post({ action: 'take', cueId: 'opening' }), null)
+  const before = controller.audience().program
+  assert.equal(post(lighting, { ...director, role: 'Participant' }), 'FORBIDDEN')
+  assert.equal(post({ ...lighting, preset: 'unknown' }), 'BAD_SHOW')
+  assert.equal(post(lighting), null)
+  const running = controller.audience().program
+  assert.deepEqual(running.lightCycle, { at: now })
+  for (const field of ['scene', 'slide', 'screenAt', 'panorama', 'media', 'camera', 'effects']) {
+    assert.equal(running[field], before[field], field)
+  }
+  now += cyclePhaseMs * 2 + cycleFadeMs
+  assert.equal(post({ ...lighting, preset: 'presentation' }), null)
+  const fixed = controller.audience().program
+  assert.equal(fixed.lightCycle, null)
+  assert.equal(fixed.panorama.look, before.panorama.look)
+  assert.equal(fixed.panorama.previous.look, stageCycle[2].look)
+  assert.equal(post(lighting), null)
+  now += cyclePhaseMs * 3 + cycleFadeMs
+  assert.equal(post({ action: 'take', cueId: 'suspense' }), null)
+  const take = controller.audience().program
+  assert.equal(take.lightCycle, null)
+  assert.equal(take.panorama.previous.look, stageCycle[3].look)
+})
+
+test('resumes a lighting cycle at the same phase after a ceremony pause', () => {
+  let now = 10000
+  const { controller, post } = makeUnit(0, () => now)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  assert.equal(post({ action: 'lighting', preset: 'cycle', intensity: 1, speed: 1, transitionMs: 500 }), null)
+  now += cyclePhaseMs * 2 + 600
+  assert.equal(post({ action: 'ceremony', op: 'pause' }), null)
+  const paused = controller.audience().program
+  const frozen = sampleStageCycle(paused.lightCycle.at, paused.ceremony.pausedAt)
+  const pauseMs = cyclePhaseMs * 4
+  now += pauseMs
+  assert.equal(post({ action: 'ceremony', op: 'resume' }), null)
+  const resumed = controller.audience().program
+  const current = sampleStageCycle(resumed.lightCycle.at, now)
+  assert.equal(current.current, frozen.current)
+  assert.equal(current.blend, frozen.blend)
+  assert.equal(resumed.motionAt, paused.motionAt + pauseMs)
+})
+
 test('schedules the frontal travelling for Director using the Program clock', async () => {
   const { controller, frames, post, director } = makeUnit(35)
   const command = { action: 'camera', shot: 'dolly', transitionMs: 800 }
@@ -111,6 +202,31 @@ test('schedules the frontal travelling for Director using the Program clock', as
   assert.equal(camera.startedAt, startsAt)
   assert.equal(camera.previous.shot, 'overview')
   assert.deepEqual(camera.transition, { type: 'dissolve', ms: 800 })
+})
+
+test('live camera and effects stay available while the ceremony is paused', () => {
+  let now = 10000
+  const { controller, post } = makeUnit(0, () => now)
+  assert.equal(post({ action: 'ceremony', op: 'start' }), null)
+  now += 1000
+  assert.equal(post({ action: 'ceremony', op: 'pause' }), null)
+  const pausedAt = now
+  now += 1500
+  assert.equal(post({ action: 'youtube', youtubeId: 'JwnIia1VOjw' }), null)
+  assert.equal(controller.audience().program.camera.shot, 'screen')
+  assert.equal(post({ action: 'camera', shot: 'dolly', transitionMs: 900 }), null)
+  const startedAt = now
+  assert.equal(controller.audience().program.camera.shot, 'dolly')
+  assert.equal(controller.audience().program.youtubeId, 'JwnIia1VOjw')
+  now += 2000
+  assert.equal(post({ action: 'effect', kind: 'confetti', duration: 6500 }), null)
+  const live = controller.audience().program
+  assert.equal(live.ceremony.pausedAt, pausedAt)
+  assert.equal(live.effects[0].at, now)
+  assert.equal(live.effects[0].until, now + 6500)
+  assert.ok(controller.desk().audit.some(item => item.action === 'Efeito · Confetes'))
+  assert.equal(post({ action: 'ceremony', op: 'resume' }), null)
+  assert.equal(controller.audience().program.camera.startedAt, startedAt)
 })
 
 test('sets channel fades separately and validates staged text', async () => {

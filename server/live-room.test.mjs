@@ -87,7 +87,8 @@ test('applies bounded movement, rejects out-of-order messages and stops on stale
   await first.connect()
   await second.connect()
   const initial = first.selfPose()
-  assert.equal((await first.request('room:seat', { action: 'sit', id: 'D-5' })).code, 'TOO_FAR')
+  assert.equal((await first.request('room:seat', { action: 'sit', id: 'B-5' })).code, 'TOO_FAR')
+  assert.equal((await second.request('room:seat', { action: 'sit', id: 'D-5' })).code, 'OCCUPIED')
   first.client.emit('room:input', [50, 999, 0, 0])
   first.client.emit('room:input', [51, 1, 0, 200])
   first.client.emit('room:input', { position: [500, 1, 500] })
@@ -103,6 +104,23 @@ test('applies bounded movement, rejects out-of-order messages and stops on stale
   assert.deepEqual(second.read.frame.poses.find(p => p[0] === initial[0]), moved)
 })
 
+test('broadcasts a single jump timestamp and clears it on landing without moving the ground position', async t => {
+  const { make } = await setup(t)
+  const actor = await make()
+  const observer = await make()
+  const { self } = await actor.connect()
+  await observer.connect()
+  const floor = actor.selfPose()[2]
+  const seen = () => observer.read.frame.poses.find(pose => pose[0] === self)
+  actor.client.emit('room:jump')
+  const airborne = await eventually(() => seen()?.[7] && seen(), 'Observador não recebeu o pulo')
+  actor.client.emit('room:jump')
+  await wait(120)
+  assert.equal(seen()[7], airborne[7])
+  assert.equal(seen()[2], floor)
+  await eventually(() => seen()?.[7] === undefined, 'Pulo não encerrou')
+})
+
 test('reserves seats atomically across requests and restores or releases after interruption', { timeout: 20000 }, async t => {
   const { make, base } = await setup(t)
   const firstCookie = await guest(base)
@@ -113,10 +131,10 @@ test('reserves seats atomically across requests and restores or releases after i
   await second.connect()
   await Promise.all([first, second].map(async item => {
     await walkTo(item, 0, 11.3)
-    await walkTo(item, 0, 6.63)
-    await walkTo(item, 1.94, 6.63)
+    await walkTo(item, 0, 2.09)
+    await walkTo(item, 1.94, 2.09)
   }))
-  const results = await Promise.all([first, second].map(item => item.request('room:seat', { action: 'sit', id: 'D-5' })))
+  const results = await Promise.all([first, second].map(item => item.request('room:seat', { action: 'sit', id: 'B-5' })))
   assert.equal(results.filter(item => item.ok).length, 1)
   assert.equal(results.find(item => !item.ok).code, 'OCCUPIED')
   const index = results[0].ok ? 0 : 1
@@ -124,17 +142,20 @@ test('reserves seats atomically across requests and restores or releases after i
   const observer = [second, first][index]
   const cookie = [firstCookie, secondCookie][index]
   const id = owner.read.welcome.self
-  await eventually(() => observer.read.roster.people.some(p => p.id === id && p.seatId === 'D-5'), 'Assento não sincronizado')
+  await eventually(() => observer.read.roster.people.some(p => p.id === id && p.seatId === 'B-5'), 'Assento não sincronizado')
+  owner.client.emit('room:jump')
+  await wait(110)
+  assert.equal(observer.read.frame.poses.find(p => p[0] === id)[7], undefined)
   owner.client.io.engine.close()
-  await eventually(() => observer.read.roster.people.some(p => p.id === id && !p.connected && p.seatId === 'D-5'), 'Reserva temporária desapareceu')
+  await eventually(() => observer.read.roster.people.some(p => p.id === id && !p.connected && p.seatId === 'B-5'), 'Reserva temporária desapareceu')
   const restored = await make(cookie)
   const snapshot = await restored.connect()
   assert.equal(snapshot.self, id)
-  assert.equal(snapshot.roster.people.find(p => p.id === id).seatId, 'D-5')
+  assert.equal(snapshot.roster.people.find(p => p.id === id).seatId, 'B-5')
   assert.equal((await restored.request('room:seat', { action: 'stand' })).ok, true)
   await eventually(() => observer.read.roster.occupied === 0, 'Levantar não liberou o assento')
   await wait(210)
-  assert.equal((await observer.request('room:seat', { action: 'sit', id: 'D-5' })).ok, true)
+  assert.equal((await observer.request('room:seat', { action: 'sit', id: 'B-5' })).ok, true)
   const watcher = await make()
   await watcher.connect()
   observer.client.io.engine.close()

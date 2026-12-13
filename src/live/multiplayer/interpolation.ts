@@ -1,5 +1,5 @@
 import type { Pose } from './protocol'
-import { wrapAngle } from './rules.mjs'
+import { jumpHeight, wrapAngle } from './rules.mjs'
 
 export interface TimedPose { at: number; value: Pose }
 export interface AvatarPose {
@@ -23,7 +23,7 @@ export function poseAt(samples: readonly TimedPose[], at: number, out: AvatarPos
   const [a, b] = changeSeat ? [t < 1 ? previous.value : next.value, t < 1 ? previous.value : next.value] : [previous.value, next.value]
   const blend = (index: 1 | 2 | 3) => (a[index] + (b[index] - a[index]) * t) / 1000
   out.x = blend(1)
-  out.y = blend(2)
+  out.y = blend(2) + jumpHeight(a[7] ?? b[7], at)
   out.z = blend(3)
   out.yaw = a[4] / 1000 + wrapAngle((b[4] - a[4]) / 1000) * t
   const firstMoving = Number(a[5] === 1)

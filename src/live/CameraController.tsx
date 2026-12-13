@@ -5,6 +5,7 @@ import { floorHeight, room, screen, type CameraMode, type Vec3 } from './configu
 import { actor } from './PlayerController'
 import { liveStore } from './state'
 import { avatarAnimation, connectionStore, roomTime } from './multiplayer/connection'
+import { jumpHeight } from './multiplayer/rules.mjs'
 import { characters, defaultCharacter } from './characters/catalog.mjs'
 import { demoPresenters } from './characters/benchmark'
 import { seatMotion } from './characters/motion'
@@ -12,8 +13,8 @@ import { showStore } from './show/showState'
 import type { CameraShot, Shot } from './show/model'
 
 const shots: Record<Exclude<Shot, 'sweep' | 'dolly'>, { eye: Vec3; target: Vec3; fov: number }> = {
-  overview: { eye: [0, 7.7, 15.28], target: [0, 2.1, -3.0], fov: 56 },
-  stage: { eye: [0, 2.72, 1.2], target: [0, 4.36, -12.72], fov: 55 },
+  overview: { eye: [0, 6.0, 15.28], target: [0, 3.21, -6.6], fov: 50 },
+  stage: { eye: [0, 3.25, 1.2], target: [0, 4.64, -12.72], fov: 55 },
   screen: { eye: [0, 4.65, -6.75], target: screen.position, fov: 54 },
   award: { eye: [0, 2.61, -3.9], target: [0, 2.05, -7.95], fov: 45 },
   presenters: { eye: [7.95, 3.95, -3.5], target: [3.75, 2.72, -10.9], fov: 50 },
@@ -75,9 +76,10 @@ export function CameraController() {
     const dt = Math.min(delta, 0.075)
     const w = work.current
     const narrow = Math.min(1, size.width / size.height / 1.26)
-    const { program, cameraTransitions } = showStore.getState()
+    const { program, cameraTransitions, youtubeFocus } = showStore.getState()
     const current = program?.camera ?? fallbackShot
-    const stageVideo = Boolean(program?.youtubeId)
+    const stageVideo = Boolean(program?.youtubeId &&
+      (current.shot === 'screen' || youtubeFocus === program.youtubeId + ':' + current.startedAt))
     const label = mode === 'official' ? 'official:' + (stageVideo ? 'screen' : current.shot) : 'personal:' + mode
     if (w.announced !== label) {
       w.announced = label
@@ -98,7 +100,8 @@ export function CameraController() {
       return
     }
     if (mode === 'official') {
-      const now = program?.ceremony?.pausedAt ?? roomTime()
+      const pausedAt = program?.ceremony?.pausedAt
+      const now = pausedAt && current.startedAt < pausedAt ? pausedAt : roomTime()
       const preference = show.lighting.settings.motion
       const motion = preference === 'full' || (preference === 'system' && !reduce.current.matches)
       const animateTransitions = cameraTransitions && motion
@@ -107,7 +110,9 @@ export function CameraController() {
       const progress = MathUtils.clamp((now - current.startedAt) / Math.max(1, transition), 0, 1)
       if (animateTransitions && transition && current.previous && progress < 1) {
         w.priorLook.copy(w.rotator.quaternion)
-        const before = officialPose(current.previous, current.startedAt, motion, w.priorEye, w.rotator)
+        const before = officialPose(current.previous,
+          pausedAt && current.previous.startedAt < pausedAt ? Math.min(pausedAt, current.startedAt) : current.startedAt,
+          motion, w.priorEye, w.rotator)
         const eased = progress * progress * (3 - 2 * progress)
         w.desired.lerpVectors(w.priorEye, w.desired, eased)
         w.rotator.quaternion.slerp(w.priorLook, eased)
@@ -137,8 +142,10 @@ export function CameraController() {
     const transition = seatMotion(avatarAnimation(connection.self, now), now, seats)
     const blend = transition?.blend ?? Number(Boolean(seated))
     const eye = characters[connection.people.find(person => person.id === connection.self)?.avatar ?? defaultCharacter].seated.eye
+    const motion = show.lighting.settings.motion
+    const cameraLift = motion === 'reduced' || (motion === 'system' && reduce.current.matches) ? 0 : jumpHeight(actor.jumpAt, now)
     w.pivot.set(transition?.x ?? position[0],
-      (transition?.floor ?? (seated ? position[1] - .47 : position[1])) + MathUtils.lerp(1.66, eye, blend),
+      (transition?.floor ?? (seated ? position[1] - .47 : position[1])) + MathUtils.lerp(1.66, eye, blend) + cameraLift,
       transition?.z ?? position[2])
     w.euler.set(pitch, yaw, 0, 'YXZ')
     if (mode === 'first') {
