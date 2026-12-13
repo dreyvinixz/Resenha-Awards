@@ -45,10 +45,12 @@ button[aria-pressed="true"]{border-color:#dfac7d;color:#ffd5aa}
 .desk-monitor b{font-size:10px;letter-spacing:.09em;color:#b7cafa}.desk-program b{color:#ffaca0}
 .desk-monitor p{padding:8px 11px}
 .desk-feed{display:block;width:100%;aspect-ratio:1024/404;background:#0e121f}
+.desk-preview-frame{border:0}
 .desk-stage{position:relative;overflow:hidden;isolation:isolate}
 .desk-stage .live-canvas{position:absolute!important;inset:0}
 .desk-stage .live-scene-message{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
 .desk-monitor-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px}
+.desk-preview-modes{justify-content:flex-end;padding-top:0}
 .desk-monitor-tools label{display:flex;align-items:center;gap:6px}
 .desk-card h2{margin-bottom:12px;color:#f3dcc7}
 .desk-ceremony button:first-child {border-color:#80674c}

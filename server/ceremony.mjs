@@ -32,7 +32,9 @@ export function stageAccess(state, actor) {
 }
 
 export function newCeremony(officialResults = null, presenterCast = () => [null, null]) {
-  let cast = new Map()
+  const rehearsalCast = new Map()
+  const officialCast = new Map()
+  const castFor = state => state.mode === 'official' ? officialCast : rehearsalCast
   const rounds = new Map()
 
   function enter(state, phase, at, lookup) {
@@ -59,7 +61,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       if (state.poll) return 'TIE_OPEN'
       const nominee = selectedNominee(state)
       if (nominee == null) return leaders(state).length ? 'TIE_UNRESOLVED' : 'NO_OFFICIAL_RESULT'
-      const chosen = cast.get(state.category)?.actorId
+      const chosen = castFor(state).get(state.category)?.actorId
       const actorId = human(state.category) && !state.presenters.includes(chosen) ? chosen ?? null : null
       const candidate = actorId ? lookup(actorId) : null
       next.winner = { nominee, actorId, invite: actorId ? connected(candidate) ? 'offered' : 'offline' : 'none', revealAt: at }
@@ -80,7 +82,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
 
   const leaders = state => officialResults?.[state.category] ?? []
   function selectedNominee(state) {
-    const selection = cast.get(state.category)?.nominee
+    const selection = castFor(state).get(state.category)?.nominee
     if (state.mode !== 'official') return selection ?? state.category % awardCategories[state.category].nominees.length
     const eligible = leaders(state)
     return eligible.length === 1 ? eligible[0] : rounds.get(state.category)?.winner ?? null
@@ -92,8 +94,8 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         if (state && !(state.mode === 'rehearsal' && req.mode === 'official')) return 'CEREMONY_STATE'
         if (req.mode !== undefined && !['rehearsal', 'official'].includes(req.mode)) return 'BAD_CEREMONY'
         if (req.mode === 'official' && !officialResults) return 'NO_OFFICIAL_RESULT'
-        cast = new Map()
-        rounds.clear()
+        castFor(req).clear()
+        if (req.mode === 'official') rounds.clear()
         return { scene: true, state: {
           id: randomUUID(), mode: req.mode ?? 'rehearsal', phase: 'reception', category: 0, enteredAt: at, pausedAt: null,
           presenters: presenterCast(), entry: false, winner: null, trophy: holder('stage', null, at),
@@ -163,7 +165,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
           || (req.category === state.category && shown.has(state.phase))) return 'BAD_CEREMONY'
         if (state.mode === 'official' && selectedNominee({ ...state, category: req.category }) !== req.nominee) return 'BAD_CAST'
         if (req.actorId !== null && (!human(req.category) || !lookup(req.actorId) || state.presenters.includes(req.actorId))) return 'BAD_CAST'
-        cast.set(req.category, { nominee: req.nominee, actorId: req.actorId })
+        castFor(state).set(req.category, { nominee: req.nominee, actorId: req.actorId })
         return { deskOnly: true }
       }
       case 'presenter': {
@@ -171,7 +173,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         const actor = lookup(req.actorId)
         if (req.actorId !== null && (!connected(actor) || actor.role !== 'Presenter'
           || state.presenters[1 - req.slot] === req.actorId || state.winner?.actorId === req.actorId
-          || cast.get(state.category)?.actorId === req.actorId)) return 'BAD_CAST'
+          || castFor(state).get(state.category)?.actorId === req.actorId)) return 'BAD_CAST'
         const presenters = state.presenters.map((id, i) => i === req.slot ? req.actorId : id)
         const removed = state.presenters[req.slot]
         return { state: { ...state, presenters, gesture: state.gesture?.id === removed ? null : state.gesture,
@@ -263,7 +265,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       eligible: state.mode === 'official' ? leaders(state) : undefined,
       tie: round ? { open: Boolean(state.poll), votes: pollCounts(round), total: round.ballots.size,
         resolved: round.winner !== null } : null,
-      cast: { nominee: selectedNominee(state), actorId: cast.get(state.category)?.actorId ?? null } }
+      cast: { nominee: selectedNominee(state), actorId: castFor(state).get(state.category)?.actorId ?? null } }
   }
   return { command, respond, desk, vote, voted }
 }

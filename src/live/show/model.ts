@@ -42,6 +42,7 @@ export interface DeskState {
   audit: { id: string; at: number; actor: string; action: string; result: string }[]
   program: Program; pending: Program | null
   officialAvailable: boolean
+  officialSuspended?: boolean
   ceremony: CeremonyPreview | null
 }
 export type DeskAction =

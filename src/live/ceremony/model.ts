@@ -18,7 +18,7 @@ export interface Cast { nominee: number | null; actorId: string | null }
 export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; selectable?: Phase[]; cast: Cast; eligible?: number[]; tie?: { open: boolean; total: number; resolved: boolean; votes: { nominee: number; votes: number }[] } | null }
 export type CeremonyCommand =
  | { op: 'start'; mode?: 'rehearsal' | 'official' }
- | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' | 'openpoll' | 'closepoll' }
+ | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' | 'openpoll' | 'closepoll' | 'exitofficial' | 'restoreofficial' }
  | { op: 'entry'; enabled: boolean }
  | { op: 'skip'; category: number }
  | { op: 'phase'; phase: Phase }

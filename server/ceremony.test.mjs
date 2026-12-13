@@ -165,6 +165,42 @@ test('the director can leave a rehearsal or switch to official without reaching 
   assert.equal(c.post('finish'), 'CEREMONY_STATE')
 })
 
+test('official exit returns to reception and preserves the round through an intervening rehearsal', () => {
+  const c = suite(0, [[1, 2]])
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  assert.equal(c.post('phase', { phase: 'suspense' }), null)
+  assert.equal(c.post('openpoll'), null)
+  const { id } = c.state().poll
+  assert.equal(c.show.voteTie('first', { id, nominee: 2 }), null)
+  assert.equal(c.post('exitofficial', {}, c.winner), 'FORBIDDEN')
+  assert.equal(c.post('exitofficial'), null)
+  assert.equal(c.state(), null)
+  assert.equal(c.show.audience().program.slide, 'logo')
+  assert.equal(c.show.desk().officialSuspended, true)
+  assert.equal(c.show.voteTie('second', { id, nominee: 2 }), 'POLL_CLOSED')
+  assert.equal(c.post('start', { mode: 'official' }), 'OFFICIAL_SUSPENDED')
+
+  assert.equal(c.post('start'), null)
+  assert.equal(c.post('cast', { category: 0, nominee: 0, actorId: null }), null)
+  assert.equal(c.post('restoreofficial'), null)
+  assert.equal(c.show.desk().officialSuspended, false)
+  assert.equal(c.state().mode, 'official')
+  assert.equal(c.state().phase, 'suspense')
+  assert.ok(c.state().pausedAt)
+  assert.equal(c.state().poll.id, id)
+  assert.equal(c.show.desk().ceremony.tie.total, 1)
+  assert.equal(c.show.voteTie('second', { id, nominee: 2 }), 'POLL_CLOSED')
+
+  c.changeClock(5000)
+  assert.equal(c.post('resume'), null)
+  assert.equal(c.show.voteTie('first', { id, nominee: 2 }), 'ALREADY_VOTED')
+  assert.equal(c.show.voteTie('second', { id, nominee: 2 }), null)
+  assert.equal(c.post('closepoll'), null)
+  assert.equal(c.state().winner, null)
+  c.go()
+  assert.equal(c.state().winner.nominee, 2)
+})
+
 test('direct phase selection in official mode is limited to preparation', () => {
   const demo = suite()
   assert.equal(demo.post('start'), null)

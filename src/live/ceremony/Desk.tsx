@@ -7,9 +7,9 @@ const inviteLabels = {
   offered: 'Convite enviado', offline: 'Vencedor desconectado', none: 'Sem avatar vinculado',
   accepted: 'Convite aceito', declined: 'Convite recusado', skipped: 'Entrega presencial dispensada',
 }
-export function RehearsalDesk({ state, plan, people, busy, officialAvailable, send }: {
+export function RehearsalDesk({ state, plan, people, busy, officialAvailable, officialSuspended, send }: {
   state?: Ceremony | null; plan?: CeremonyPreview | null; people: Person[]; busy: boolean
-  officialAvailable: boolean
+  officialAvailable: boolean; officialSuspended: boolean
   send: (command: CeremonyCommand) => Promise<boolean>
 }) {
   const [skip, setSkip] = useState(0)
@@ -37,7 +37,9 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
   if (!state) return <section className="desk-card desk-ceremony">
     <h2>Cerimônia</h2>
     <div className="desk-group">
-      <button type="button" disabled={busy || !officialAvailable} onClick={() => action({ op: 'start', mode: 'official' })}>Iniciar cerimônia oficial</button>
+      {officialSuspended
+        ? <button type="button" disabled={busy} onClick={() => action({ op: 'restoreofficial' })}>Reabrir cerimônia oficial</button>
+        : <button type="button" disabled={busy || !officialAvailable} onClick={() => action({ op: 'start', mode: 'official' })}>Iniciar cerimônia oficial</button>}
       <button type="button" disabled={busy} onClick={() => action({ op: 'start' })}>Iniciar ensaio</button>
     </div>
     {!officialAvailable && <small>Apuração oficial indisponível. A votação precisa estar encerrada.</small>}
@@ -65,8 +67,11 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, se
       <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'applause' })}>Aplauso coletivo</button>
       {(!official || state.phase === 'closing') &&
         <button type="button" disabled={busy} onClick={() => action({ op: 'finish' })}>{official ? 'Encerrar cerimônia' : 'Sair do ensaio'}</button>}
-      {!official && officialAvailable && <button type="button" disabled={busy} onClick={() => action({ op: 'start', mode: 'official' })}>
-        Encerrar ensaio e iniciar cerimônia oficial
+      {official && state.phase !== 'closing' &&
+        <button type="button" disabled={busy} onClick={() => action({ op: 'exitofficial' })}>Sair da cerimônia oficial</button>}
+      {!official && officialAvailable && <button type="button" disabled={busy}
+        onClick={() => action(officialSuspended ? { op: 'restoreofficial' } : { op: 'start', mode: 'official' })}>
+        {officialSuspended ? 'Encerrar ensaio e reabrir cerimônia oficial' : 'Encerrar ensaio e iniciar cerimônia oficial'}
       </button>}
       {['category','nominees','suspense','reveal','invitation','trophy','speech','return','intermission'].includes(state.phase) && <>
         <label htmlFor="award-skip">Saltar para categoria</label>

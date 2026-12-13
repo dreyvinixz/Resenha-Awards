@@ -107,6 +107,20 @@ function ceremonyProgram(program, state, at, scene) {
   return next
 }
 
+function pausedProgram(program, now) {
+  return {
+    ...program, youtubeId: null, effects: [],
+    media: Object.fromEntries(channels.map(channel => {
+      const state = program.media[channel]
+      return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false }]
+    })),
+  }
+}
+
+function quietReception(program, at) {
+  return cueProgram(program, { ...cueMap.get('reception'), tracks: {}, duration: undefined }, at)
+}
+
 function transport(program, command, at) {
   const { channel, op: action, value } = command
   if (!channels.includes(channel)) return
@@ -134,6 +148,7 @@ function transport(program, command, at) {
 export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTubeId, officialResults = null, clock = Date.now, lead = leadMs, actorById = () => undefined, presenterCast }) {
   const ceremony = newCeremony(officialResults, presenterCast)
   let pausedTracks = []
+  let officialSuspended = null
   let program = initial(clock())
   if (isYouTubeId(startupYouTubeId)) {
     program = { ...program, slide: 'youtube', youtubeId: startupYouTubeId, camera: { ...program.camera, shot: 'screen' } }
@@ -151,7 +166,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
 
   const nextCue = () => cueMap.get(queue[queue.indexOf(program.scene.id) + 1])
   const desk = () => ({ revision, auto, queue, requests, audit, program, pending,
-    officialAvailable: Boolean(officialResults), ceremony: ceremony.desk(program.ceremony) })
+    officialAvailable: Boolean(officialResults), officialSuspended: Boolean(officialSuspended), ceremony: ceremony.desk(program.ceremony) })
   const publicPending = () => pending?.ceremony?.winner?.revealAt > clock() ? null : pending
   const preload = () => program.ceremony ? (program.ceremony.phase === 'reception' ? 'opening' : null) : nextCue()?.id ?? null
   const audience = () => ({ program, pending: publicPending(), preload: preload() })
@@ -346,6 +361,33 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
         return reject(actor, 'Prévia da cerimônia', 'BAD_SHOW')
       }
     }
+    if (request.op === 'exitofficial') {
+      if (program.ceremony?.mode !== 'official') return reject(actor, 'Sair da cerimônia oficial', 'CEREMONY_STATE')
+      const frozen = program.ceremony.pausedAt
+      officialSuspended = {
+        program: { ...pausedProgram(program, now), ceremony: { ...program.ceremony, pausedAt: frozen ?? now, collective: null } },
+        tracks: frozen ? pausedTracks : channels.filter(channel => program.media[channel].playing),
+      }
+      pausedTracks = []
+      clearTimeout(autoTimer)
+      auto = false
+      const reception = quietReception(program, now)
+      schedule({ ...reception, ceremony: null }, actor, 'Sair da cerimônia oficial', now, now, reception.screenTransition)
+      return null
+    }
+    if (request.op === 'restoreofficial') {
+      if (!officialSuspended || program.ceremony?.mode === 'official') return reject(actor, 'Reabrir cerimônia oficial', 'CEREMONY_STATE')
+      const stored = officialSuspended
+      officialSuspended = null
+      pausedTracks = stored.tracks
+      clearTimeout(autoTimer)
+      auto = false
+      schedule(stored.program, actor, 'Reabrir cerimônia oficial', now, now, fade('cut', 0))
+      return null
+    }
+    if (request.op === 'start' && request.mode === 'official' && officialSuspended) {
+      return reject(actor, 'Iniciar cerimônia oficial', 'OFFICIAL_SUSPENDED')
+    }
     const outcome = ceremony.command(program.ceremony, request, at, actorById)
     const label = 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
     if (typeof outcome === 'string') return reject(actor, label, outcome)
@@ -356,17 +398,12 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
     const leavingRehearsal = request.op === 'finish' && program.ceremony?.mode === 'rehearsal'
     let next = outcome.scene ? ceremonyProgram(program, outcome.state, at, scene) : { ...program }
     if (leavingRehearsal) {
-      next = cueProgram(program, { ...cueMap.get('reception'), tracks: {}, duration: undefined }, at)
+      next = quietReception(program, at)
       pausedTracks = []
     }
     if (outcome.pause) {
-      next.youtubeId = null
       pausedTracks = channels.filter(channel => program.media[channel].playing)
-      next.media = Object.fromEntries(channels.map(channel => {
-        const state = program.media[channel]
-        return [channel, { ...state, position: mediaPosition(state, now, assets[state.asset]?.duration), at: now, playing: false }]
-      }))
-      next.effects = []
+      next = pausedProgram(next, now)
     } else if (outcome.resume !== undefined) {
       if (next.lightCycle) {
         const shift = Math.min(outcome.resume, Math.max(0, at - next.lightCycle.at))

@@ -68,7 +68,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
   let tick = 0
   let stateVersion = 0
   let stopTick
-  let stagedLift
+  const stagedLifts = new Map()
   const io = new Server(http, {
     path: liveSocketPath, serveClient: false, transports: ['websocket'],
     pingInterval: 10000, pingTimeout: 5000, connectTimeout: 8000, maxHttpBufferSize: 2048,
@@ -85,8 +85,9 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     actorById: id => typeof id === 'string' ? Array.from(participants.values()).find(person => person.id === id) : undefined,
     onProgram: (program, preload) => {
       const lift = program.ceremony?.lift
-      if (lift && lift.id !== stagedLift) {
-        stagedLift = lift.id
+      const mode = program.ceremony?.mode
+      if (lift && lift.id !== stagedLifts.get(mode)) {
+        stagedLifts.set(mode, lift.id)
         let staged = false
         lift.slots.forEach((slot, index) => {
           const p = slot?.id && Array.from(participants.values()).find(person => person.id === slot.id)
