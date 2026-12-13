@@ -201,6 +201,26 @@ test('official exit returns to reception and preserves the round through an inte
   assert.equal(c.state().winner.nominee, 2)
 })
 
+test('the public can walk onto the official stage while show privileges stay with their assigned roles', () => {
+  const c = suite(0, awardCategories.map(() => [0]))
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  assert.equal(c.state().publicStage, true)
+
+  const canClimb = () => {
+    const access = stageAccess(c.state(), c.winner)
+    return canTraverse(0, -6.35, .84, createSeats(), access.canEnter, access.rehearsal)
+  }
+  assert.equal(canClimb(), true)
+  assert.equal(stageAccess(c.state(), c.winner).privileged, false)
+  assert.equal(c.post('publicstage', { enabled: false }, c.winner), 'FORBIDDEN')
+  assert.equal(c.post('publicstage', { enabled: 'false' }), 'BAD_CEREMONY')
+  assert.equal(c.post('publicstage', { enabled: false }), null)
+  assert.equal(canClimb(), false)
+  assert.equal(stageAccess(c.state(), director).canEnter, true)
+  assert.equal(c.post('publicstage', { enabled: true }), null)
+  assert.equal(canClimb(), true)
+})
+
 test('direct phase selection in official mode is limited to preparation', () => {
   const demo = suite()
   assert.equal(demo.post('start'), null)

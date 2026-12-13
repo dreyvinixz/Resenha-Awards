@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { cameraModes, cameras, qualities, slides, type CameraMode, type Slide } from './configuration'
 import { direct, liveStore } from './state'
 import { LightingControls } from './lighting/LightingControls'
-import { connectionStore, jumpInRoom, renameVisitor, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
+import { changeDisplayName, connectionStore, jumpInRoom, requestCueAdvance, roomTime, sendShared } from './multiplayer/connection'
 import { audioPreferences, showStore } from './show/showState'
 import { shots } from './show/catalog.mjs'
 import { toggleShowAudio } from './show/audienceMedia'
@@ -22,14 +22,14 @@ function subscribeToReducedMotion(change: () => void) {
   return () => reducedMotion.removeEventListener('change', change)
 }
 
-function VisitorNickname({ name }: { name: string }) {
+function NicknameForm({ name }: { name: string }) {
   const [draft, setDraft] = useState(name)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return <form className="live-nickname" onSubmit={async event => {
     event.preventDefault()
     setSaving(true)
-    setError(await renameVisitor(draft))
+    setError(await changeDisplayName(draft))
     setSaving(false)
   }}>
     <label>Seu apelido
@@ -46,7 +46,7 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
   const { show, nearby, seated, captured, position, fps, frameMs, calls, triangles, video } = useStore(liveStore)
   const online = useStore(connectionStore, state => state.status === 'online')
   const role = useStore(connectionStore, state => state.role)
-  const visitorName = useStore(connectionStore, state => state.canRename
+  const displayName = useStore(connectionStore, state => state.canRename
     ? state.people.find(person => person.id === state.self)?.name : undefined)
   const canDirect = online && role === 'Director'
   const cameraTransitions = useStore(showStore, state => state.cameraTransitions)
@@ -78,7 +78,7 @@ export function ShowControls({ audienceTools }: { audienceTools?: ReactNode }) {
     {audienceTools}
     <aside className="live-controls" id="show-controls" aria-label="Direção da cerimônia" hidden={!open}>
       <h1>Direção da cerimônia</h1>
-      {online && visitorName && <VisitorNickname key={visitorName} name={visitorName} />}
+      {online && displayName && <NicknameForm key={displayName} name={displayName} />}
       {canDirect && <a className="live-desk-link" href="/live/controle/" target="_blank" rel="noopener">Abrir central de direção</a>}
       {role === 'Presenter' && <button className="live-desk-link" type="button" onClick={requestCueAdvance}>Solicitar avanço da cena</button>}
       <label className="live-check">

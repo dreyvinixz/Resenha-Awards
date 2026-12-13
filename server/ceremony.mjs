@@ -24,11 +24,12 @@ export function previewPhase(state) {
 }
 
 export function stageAccess(state, actor) {
-  if (!state) return { privileged: actor.role !== 'Participant', rehearsal: false }
-  return { rehearsal: true, privileged: actor.role === 'Director'
-    || (state.entry && state.presenters.includes(actor.id) && actor.role === 'Presenter')
-    || (state.winner?.actorId === actor.id && state.winner.invite === 'accepted'
-      && ['invitation', 'trophy', 'speech', 'reveal'].includes(state.phase)) }
+  const privileged = actor.role === 'Director' || (state
+    ? (state.entry && state.presenters.includes(actor.id) && actor.role === 'Presenter')
+      || (state.winner?.actorId === actor.id && state.winner.invite === 'accepted'
+        && ['invitation', 'trophy', 'speech', 'reveal'].includes(state.phase))
+    : actor.role === 'Presenter')
+  return { privileged, canEnter: privileged || Boolean(state?.publicStage), rehearsal: Boolean(state) }
 }
 
 export function newCeremony(officialResults = null, presenterCast = () => [null, null]) {
@@ -104,7 +105,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         if (req.mode === 'official') rounds.clear()
         return { scene: true, state: {
           id: randomUUID(), mode: req.mode ?? 'rehearsal', phase: 'reception', category: 0, enteredAt: at, pausedAt: null,
-          presenters: presenterCast(), entry: false, winner: null, trophy: holder('stage', null, at),
+          presenters: presenterCast(), entry: false, publicStage: req.mode === 'official', winner: null, trophy: holder('stage', null, at),
           card: 0, cardMs: 4200, cardOrder: [], gesture: null, collective: null,
         } }
       case 'finish':
@@ -193,6 +194,8 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       }
       case 'entry':
         return typeof req.enabled === 'boolean' ? { state: { ...state, entry: req.enabled } } : 'BAD_CEREMONY'
+      case 'publicstage':
+        return typeof req.enabled === 'boolean' ? { state: { ...state, publicStage: req.enabled } } : 'BAD_CEREMONY'
       case 'cards': {
         const nominees = awardCategories[state.category].nominees
         const order = req.order ?? state.cardOrder

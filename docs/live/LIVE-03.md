@@ -36,7 +36,7 @@ A plateia começa na câmera oficial e pode alternar entre Oficial (`1`), 1ª pe
 
 ## Permissões
 
-- Visitantes podem salvar um apelido no menu do auditório. O navegador guarda o apelido e o servidor valida e atualiza o nome na lista de participantes. As contas autenticadas conservam o nome do Discord.
+- Visitantes e contas autenticadas podem salvar um apelido no menu do auditório. O navegador guarda o apelido e o servidor valida e atualiza o nome na lista de participantes. A identidade e as permissões da conta autenticada continuam vinculadas ao Discord.
 - A entrada pública cria uma sessão anônima assinada e restrita ao papel Participant. Tanto a plateia anônima quanto a equipe continuam sujeitas à capacidade e às regras de assentos da sala. O ticket local de direção tem assinatura própria e requer ativação explícita em um servidor de desenvolvimento ligado ao loopback.
 - Director é identificado pelo servidor pelo cookie assinado do Discord ou pelo ticket de desenvolvimento local. A autorização é aplicada à página no Node, à rota correspondente no Vite e ao handshake do socket de controle.
 - Presenter pode ocupar as marcas laterais no palco e solicitar avanço. Director decide se aceita ou dispensa o pedido. O restante do palco continua navegável como na LIVE-02.

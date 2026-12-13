@@ -60,11 +60,11 @@ const blankSeat = (seats: readonly Seat[], id: string | null) => id ? seats.find
 const status = () => connectionStore.getState().status
 export const canWalk = () => status() === 'online'
 export const inRehearsal = () => Boolean(showStore.getState().program?.ceremony)
-export function canPresent() {
+export function canEnterStage() {
   const { self, role } = connectionStore.getState()
   const state = showStore.getState().program?.ceremony
   if (!state) return role === 'Presenter' || role === 'Director'
-  return role === 'Director' || (role === 'Presenter' && state.entry && self !== null && state.presenters.includes(self))
+  return Boolean(state.publicStage) || role === 'Director' || (role === 'Presenter' && state.entry && self !== null && state.presenters.includes(self))
     || (self !== null && state.winner?.actorId === self && state.winner.invite === 'accepted'
       && ['reveal', 'invitation', 'trophy', 'speech'].includes(state.phase))
 }
@@ -180,7 +180,7 @@ function acceptFrame(frame: Frame, forced = false) {
       const acknowledged = sent.get(seq)
       if (acknowledged && !forced) {
         replayMovement(predicted, acknowledged, sent.values(), input, simulatedAt,
-          liveStore.getState().seats, canPresent(), inRehearsal())
+          liveStore.getState().seats, canEnterStage(), inRehearsal())
       }
       const [localX, localY, localZ] = actor.position
       correction = [predicted[0] - localX, predicted[1] - localY, predicted[2] - localZ]
@@ -357,7 +357,7 @@ export function correctPosition(delta: number) {
     const weight = 1 - Math.exp(-delta * 9)
     const nx = position[0] + dx * weight
     const nz = position[2] + dz * weight
-    if (canTraverse(nx, nz, position[1], liveStore.getState().seats, canPresent(), inRehearsal())) {
+    if (canTraverse(nx, nz, position[1], liveStore.getState().seats, canEnterStage(), inRehearsal())) {
       position[0] = nx
       position[1] = floorHeight(nx, nz)
       position[2] = nz
@@ -417,7 +417,7 @@ export function selectCharacter(id: CharacterId) {
   if (canWalk()) socket?.timeout(2200).emit('room:character', id, actionResult)
 }
 
-export async function renameVisitor(name: string): Promise<string | null> {
+export async function changeDisplayName(name: string): Promise<string | null> {
   if (!socket?.connected || !canWalk()) return 'Conexão indisponível. Tente novamente.'
   try {
     const result = await socket.timeout(2200).emitWithAck('room:nickname', name)
