@@ -36,11 +36,16 @@ A plateia começa na câmera oficial e pode alternar entre Oficial (`1`), 1ª pe
 
 ## Permissões
 
+- Visitantes podem salvar um apelido no menu do auditório. O navegador guarda o apelido e o servidor valida e atualiza o nome na lista de participantes. As contas autenticadas conservam o nome do Discord.
 - A entrada pública cria uma sessão anônima assinada e restrita ao papel Participant. Tanto a plateia anônima quanto a equipe continuam sujeitas à capacidade e às regras de assentos da sala. O ticket local de direção tem assinatura própria e requer ativação explícita em um servidor de desenvolvimento ligado ao loopback.
 - Director é identificado pelo servidor pelo cookie assinado do Discord ou pelo ticket de desenvolvimento local. A autorização é aplicada à página no Node, à rota correspondente no Vite e ao handshake do socket de controle.
 - Presenter pode ocupar as marcas laterais no palco e solicitar avanço. Director decide se aceita ou dispensa o pedido. O restante do palco continua navegável como na LIVE-02.
 - Participant conserva câmera, qualidade e áudio locais. O servidor rejeita comandos de direção sem a autorização correspondente.
 - O servidor rejeita comandos duplicados, obsoletos, com campos inválidos ou acima da frequência permitida. O log guarda ação, autoria, horário e resultado. A desconexão da direção preserva o Program e o modo sequencial já confirmados.
+
+## Vídeos sincronizados
+
+Na central, selecione **Vídeo sincronizado** e escolha o arquivo no canal **Áudio do vídeo** antes do TAKE. As quatro mídias com exibição autorizada ficam em `assets/live/ceremony/clips/`. O servidor distribui o instante de início, e cada navegador baixa o MP4 por HTTP.
 
 ## Validação executada
 

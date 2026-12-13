@@ -43,6 +43,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .live-controls { position: absolute; right: clamp(14px, 2.5vw, 36px); top: clamp(58px, 8vw, 78px); width: min(260px, calc(100vw - 28px)); max-height: calc(100% - 150px); overflow: auto; padding: 16px; border: 1px solid #535671; border-radius: 7px; background: #101121f3; box-shadow: 0 15px 48px #0007; }
 .live-controls h1 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #f6dfc4 }
 .live-controls label { display: grid; gap: 4px; color: #ccc8de; margin: 0 0 10px; font-size: 12px }
+.live-nickname { margin-bottom: 12px }
+.live-nickname input { min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid #4a455d; border-radius: 4px; background: #141424; color: #f2e7f8 }
+.live-nickname p { margin: 6px 0 0; color: #f1ae95; font-size: 12px }
 .live-controls select { width: 100%; padding: 6px 7px; border: 1px solid #555570; border-radius: 4px; color: #f3eef8; background: #1a1b30 }
 .live-controls .live-check { display: flex; align-items: center; gap: 6px }
 .live-check input { accent-color: #e7ac74 }

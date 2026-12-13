@@ -14,6 +14,7 @@ export const connectionStore = createStore(() => ({
   status: 'connecting' as Status,
   self: null as string | null,
   role: null as Role | null,
+  canRename: false,
   canTieVote: false, canDemoTieVote: false, tieVoted: null as string | null,
   people: [] as Person[],
   occupied: 0, capacity: 32, latency: null as number | null,
@@ -117,7 +118,7 @@ function forgetRoom() {
     seated: null, nearby: null,
     seats: state.seats.map(seat => seat.occupant ? { ...seat, occupant: null } : seat),
   }))
-  connectionStore.setState({ self: null, role: null, people: [], occupied: 0, latency: null, available: [], animation: null })
+  connectionStore.setState({ self: null, role: null, canRename: false, people: [], occupied: 0, latency: null, available: [], animation: null })
 }
 
 export function applyShow(show: SharedPresentation, reset = false) {
@@ -225,7 +226,7 @@ function join(connection: Socket<ServerEvents, ClientEvents>, welcome: Welcome) 
   Object.assign(input, { strafe: 0, forward: 0, yaw: 0, at: simulatedAt })
   seedClock(welcome.frame.at)
   connectionStore.setState({ status: 'online', self: welcome.self, role: welcome.role, message: '', latency: null,
-    available: welcome.available ?? [], animation: null, canTieVote: Boolean(welcome.canTieVote),
+    available: welcome.available ?? [], animation: null, canRename: Boolean(welcome.canRename), canTieVote: Boolean(welcome.canTieVote),
     canDemoTieVote: Boolean(welcome.canDemoTieVote), tieVoted: welcome.tieVoted ?? null })
   applyRoster(welcome.roster)
   for (const [id, value] of welcome.animations ?? []) receiveAnimation(id, value)
@@ -272,6 +273,11 @@ export function startRoom() {
   const connection: Socket<ServerEvents, ClientEvents> = io({
     path: liveSocketPath, transports: ['websocket'], autoConnect: false,
     reconnectionDelay: 500, reconnectionDelayMax: 3200,
+    auth: send => {
+      let nickname = null
+      try { nickname = localStorage.getItem('resenha.live.nickname') } catch { /* Storage may be disabled. */ }
+      send({ nickname })
+    },
   })
   socket = connection
   let refreshed = false
@@ -409,6 +415,18 @@ export function answerCeremonyInvite(enabled: boolean) {
 
 export function selectCharacter(id: CharacterId) {
   if (canWalk()) socket?.timeout(2200).emit('room:character', id, actionResult)
+}
+
+export async function renameVisitor(name: string): Promise<string | null> {
+  if (!socket?.connected || !canWalk()) return 'Conexão indisponível. Tente novamente.'
+  try {
+    const result = await socket.timeout(2200).emitWithAck('room:nickname', name)
+    if (!result.ok) return result.code === 'BAD_NICKNAME'
+      ? 'Use até 24 caracteres com letras, números, espaços, ponto, hífen ou sublinhado.'
+      : result.code === 'TOO_FAST' ? messages.TOO_FAST : 'O apelido não pôde ser alterado.'
+    try { localStorage.setItem('resenha.live.nickname', name) } catch { /* The room can keep the name for this session. */ }
+    return null
+  } catch { return 'Sem confirmação do servidor. Tente novamente.' }
 }
 export function reactInRoom(id: ReactionId) {
   if (canWalk()) socket?.timeout(2200).emit('room:react', id, actionResult)

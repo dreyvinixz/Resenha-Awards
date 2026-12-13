@@ -16,6 +16,10 @@ export const screenItems = /** @type {const} */ ({
 export const assets = /** @type {const} */ ({
   clip: { channel: 'video', title: 'Vinheta audiovisual', src: '/assets/live/show-vinheta.webm', duration: 12 },
   silent: { channel: 'video', title: 'Vinheta sem áudio', src: '/assets/live/vinheta.webm', duration: 4 },
+  sherex: { channel: 'video', title: 'Quem é o Sherex?', src: '/assets/live/ceremony/clips/sherex.mp4', duration: 52.66 },
+  endgame: { channel: 'video', title: 'Endgame Final Scene', src: '/assets/live/ceremony/clips/endgame.mp4', duration: 42.86 },
+  artificialProductions: { channel: 'video', title: 'Epstein vs Diddy · Artificial Productions', src: '/assets/live/ceremony/clips/artificial-productions.mp4', duration: 161.75 },
+  bobEsponja: { channel: 'video', title: 'Bob Esponja: Eu estou pro~', src: '/assets/live/ceremony/clips/bob-esponja.mp4', duration: 17.97 },
   theme: { channel: 'music', title: 'Trilha da cerimônia', src: '/assets/live/lighting-demo.webm', duration: 18.46 },
   applause: { channel: 'sfx', title: 'Aplausos de plateia', src: '/assets/live/ceremony/audio/aplausos.wav', duration: 7 },
   ceremonyOpening: { channel: 'music', title: 'Ensaio · abertura', src: '/assets/live/ceremony/audio/abertura.wav?v=uprising-30', duration: 30 },
