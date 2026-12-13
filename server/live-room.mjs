@@ -33,7 +33,7 @@ const localRequest = req => {
   } catch { return false }
 }
 const safeName = name => Array.from(String(name ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()).slice(0, 28).join('') || 'Participante'
-function visitorNickname(value) {
+function displayNickname(value) {
   if (typeof value !== 'string' || value.length > 64) return null
   const name = value.normalize('NFC').trim().replace(/ +/g, ' ')
   return name.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _.-]*$/u.test(name) ? name : null
@@ -236,7 +236,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
       const awarded = inTrophyHandoff(rehearsal, p, now)
       const valid = p.socket && input && !p.seatId && !changingSeat && !awarded && now - p.lastUpdate <= 350
       const access = stageAccess(rehearsal, p)
-      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, access.privileged, access.rehearsal))
+      p.moving = Boolean(valid && move(p.position, input, 1 / hz, seats, access.canEnter, access.rehearsal))
       ceremonyMotion(p, rehearsal, now, publishAnimation)
       updateAnimation(p, now, priorYaw, publishAnimation)
     }
@@ -320,8 +320,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     }
     if (!available.includes(p.avatar)) p.avatar = assigned
     const old = p.socket && io.sockets.sockets.get(p.socket)
-    const visitor = who.key.startsWith('audience:')
-    const name = visitor ? visitorNickname(socket.handshake.auth?.nickname) ?? p.name ?? who.name : who.name
+    const name = displayNickname(socket.handshake.auth?.nickname) ?? p.name ?? who.name
     Object.assign(p, { socket: socket.id, role: who.role, name, exp: who.exp, input: null, processed: 0, reserveUntil: 0 })
     if (old) { old.emit('room:closed', 'REPLACED'); old.disconnect() }
 
@@ -345,8 +344,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
     })
 
     socket.on('room:nickname', (value, ack) => {
-      if (!visitor) return reply(ack, 'FORBIDDEN')
-      const nickname = visitorNickname(value)
+      const nickname = displayNickname(value)
       if (nickname === null) return reply(ack, 'BAD_NICKNAME')
       if (nickname !== p.name) {
         const now = Date.now()
@@ -469,7 +467,7 @@ export function attachLiveRoom(http, { session, host, env = process.env, officia
 
     socket.join(channel)
     const { program, pending, preload } = show.audience()
-    socket.emit('room:welcome', { self: p.id, role: p.role, canRename: visitor, hz, roster: roster(), frame: frame(Date.now()),
+    socket.emit('room:welcome', { self: p.id, role: p.role, canRename: true, hz, roster: roster(), frame: frame(Date.now()),
       presentation: program, pending, preload, available,
       canTieVote: Boolean(tieVoter), canDemoTieVote, tieVoted: show.tieVoted(tieVoter),
       animations: Array.from(participants.values(), person => [person.id, person.animation]) })

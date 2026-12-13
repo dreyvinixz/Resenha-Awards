@@ -8,7 +8,7 @@ export interface Ceremony {
   id: string; phase: Phase; enteredAt: number; category: number; pausedAt: number | null
   poll?: { id: string; nominees: number[]; at: number } | null
   lift?: { id: string; at: number; slots: Array<{ id: string | null; avatar: typeof liftAvatars[number] } | null> } | null
-  presenters: [string | null, string | null]; entry: boolean; card: number; cardMs: number; cardOrder: number[]
+  presenters: [string | null, string | null]; entry: boolean; publicStage?: boolean; card: number; cardMs: number; cardOrder: number[]
   winner: { nominee: number; actorId: string | null; invite: Invitation; revealAt: number } | null
   trophy: { status: 'stage' | 'host' | 'winner'; id: string | null; at: number; from?: string }
   gesture: { id: string; clip: 'Speaking' | 'Photo'; at: number } | null
@@ -19,7 +19,7 @@ export interface CeremonyPreview { next: Phase | null; nextCategory: number | nu
 export type CeremonyCommand =
  | { op: 'start'; mode?: 'rehearsal' | 'official' }
  | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' | 'openpoll' | 'closepoll' | 'exitofficial' | 'restoreofficial' }
- | { op: 'entry'; enabled: boolean }
+ | { op: 'entry' | 'publicstage'; enabled: boolean }
  | { op: 'skip'; category: number }
  | { op: 'phase'; phase: Phase }
  | { op: 'cast'; category: number; nominee: number; actorId: string | null }

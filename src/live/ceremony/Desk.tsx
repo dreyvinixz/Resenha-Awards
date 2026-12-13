@@ -99,6 +99,10 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, of
       <button type="button" disabled={buttonsDisabled} onClick={() => action({ op: 'entry', enabled: !state.entry })}>
         {state.entry ? 'Liberar saída do palco' : 'Autorizar entrada no palco'}
       </button>
+      <label>
+        <span><input type="checkbox" checked={Boolean(state.publicStage)} disabled={buttonsDisabled}
+          onChange={event => action({ op: 'publicstage', enabled: event.target.checked })} /> Palco aberto ao público</span>
+      </label>
     </div>
     {castOpen && official && shortlist.length === 0 && <p>Categoria sem votos válidos. Salte para outra categoria.</p>}
     {needsTie && state.phase === 'suspense' && <div className="desk-group" aria-label="Desempate ao vivo">

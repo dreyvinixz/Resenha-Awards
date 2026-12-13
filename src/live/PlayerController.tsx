@@ -4,7 +4,7 @@ import { MathUtils } from 'three'
 import { cameraModes } from './configuration'
 import { direct, liveStore, nearestSeat } from './state'
 import { actor } from './multiplayer/actor'
-import { canPresent, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, jumpInRoom, roomTime, setMovement } from './multiplayer/connection'
+import { canEnterStage, canWalk, connectionStore, correctPosition, inHandoff, inRehearsal, jumpInRoom, roomTime, setMovement } from './multiplayer/connection'
 import { jumpDuration, move } from './multiplayer/rules.mjs'
 import { clearTouchMovement, interactWithSeat, touchMovement } from './playerInput'
 
@@ -119,7 +119,7 @@ export function PlayerController() {
     let moving = false
     if (forward || strafe) {
       const [oldX, , oldZ] = position
-      moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats, canPresent(), inRehearsal())
+      moving = move(position, { forward, strafe, yaw: actor.yaw }, dt, seats, canEnterStage(), inRehearsal())
       if (moving) actor.heading = Math.atan2(oldX - position[0], oldZ - position[2])
     }
     correctPosition(dt)
