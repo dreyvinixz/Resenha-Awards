@@ -1,3 +1,4 @@
+import { wrapText } from '../../canvasUtils.js'
 import { awardCategories, phaseLabels } from './catalog.mjs'
 import type { Ceremony, Phase } from './model'
 
@@ -14,13 +15,21 @@ export function ceremonyCard(state: Ceremony, age: number) {
   return { category, nominee, time: state.phase === 'nominees' ? age % state.cardMs : age }
 }
 
-function fit(ctx: CanvasRenderingContext2D, text: string, width: number, initial: number, minimum = 19) {
-  let size = initial
-  do { ctx.font = '700 ' + size + 'px Georgia, serif'; if (ctx.measureText(text).width <= width) return } while (--size > minimum)
+function title(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, height: number, initial: number) {
+  for (let size = initial; size >= 24; size -= 2) {
+    ctx.font = '750 ' + size + 'px system-ui, sans-serif'
+    const lines = wrapText(ctx, text, width, Infinity)
+    const leading = size * 1.12
+    if (size > 25 && (lines.length * leading > height || lines.some(line => ctx.measureText(line).width > width))) continue
+    lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * leading))
+    return
+  }
 }
-function cover(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: number, ih: number, x: number, y: number, width: number, height: number) {
+
+function contain(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: number, ih: number,
+  x: number, y: number, width: number, height: number, sourceX = 0, sourceY = 0) {
   const scale = Math.min(width / iw, height / ih)
-  ctx.drawImage(img, x + (width - iw * scale) / 2, y + (height - ih * scale) / 2, iw * scale, ih * scale)
+  ctx.drawImage(img, sourceX, sourceY, iw, ih, x + (width - iw * scale) / 2, y + (height - ih * scale) / 2, iw * scale, ih * scale)
 }
 
 export class CeremonyArt {
@@ -56,9 +65,7 @@ export class CeremonyArt {
     this.src = ''
   }
   private portrait(ctx: CanvasRenderingContext2D, nominee: Nominee, time: number, paused: boolean) {
-    const x = 53, y = 80, width = 329, height = 252
-    ctx.fillStyle = '#0a1021'
-    ctx.fillRect(x, y, width, height)
+    const x = 60, y = 47, width = 354, height = 310
     const videoURL = nominee.media?.endsWith('.mp4') ? nominee.media : ''
     if (videoURL) {
       if (this.src !== videoURL) {
@@ -70,84 +77,60 @@ export class CeremonyArt {
         if (Math.abs(wanted - this.video.currentTime) > .30) this.video.currentTime = wanted
         if (paused) this.video.pause()
         else if (this.video.paused) void this.video.play().catch(() => {})
-        cover(ctx, this.video, this.video.videoWidth, this.video.videoHeight, x, y, width, height)
-        return
+        contain(ctx, this.video, this.video.videoWidth, this.video.videoHeight, x, y, width, height)
+        return true
       }
     } else this.stopVideo()
     const picture = this.image(nominee.strip ?? nominee.art)
-    if (picture && nominee.strip) {
+    if (!picture) return false
+    if (nominee.strip) {
       const i = Math.floor(time / 130) % nominee.frameCount
-      ctx.drawImage(picture, i % 6 * 200, Math.floor(i / 6) * 142, 200, 142, x, y + 8, width, height - 16)
-    } else if (picture && nominee.crop) {
+      contain(ctx, picture, 200, 142, x, y, width, height, i % 6 * 200, Math.floor(i / 6) * 142)
+    } else if (nominee.crop) {
       const crop = nominee.crop
-      ctx.drawImage(picture, crop.x, crop.y, crop.width, crop.height, x, y, width, height)
-    } else if (picture) cover(ctx, picture, picture.naturalWidth, picture.naturalHeight, x, y, width, height)
-    else {
-      ctx.fillStyle = '#e9c18b'
-      ctx.font = 'bold 76px Georgia, serif'
-      ctx.textAlign = 'center'
-      ctx.fillText(nominee.initials, x + width / 2, y + height / 2 + 28)
+      contain(ctx, picture, crop.width, crop.height, x, y, width, height, crop.x, crop.y)
+    } else {
+      contain(ctx, picture, picture.naturalWidth, picture.naturalHeight, x, y, width, height)
     }
+    return true
   }
 
   paint(ctx: CanvasRenderingContext2D, state: Ceremony | null | undefined, age: number, reduced = false) {
     const card = state ? ceremonyCard(state, age) : null
     if (!state || !card) { this.stopVideo(); return false }
     const { category, nominee, time } = card
-    const gradient = ctx.createLinearGradient(0, h, w, 0)
-    gradient.addColorStop(0, '#10192b')
-    gradient.addColorStop(.62, '#141326')
-    gradient.addColorStop(1, state.winner ? '#39251b' : '#291d36')
-    ctx.fillStyle = gradient
+    const background = ctx.createLinearGradient(0, 0, 0, h)
+    background.addColorStop(0, '#111827')
+    background.addColorStop(1, '#090e19')
+    ctx.fillStyle = background
     ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = category.accent + '95'
-    ctx.lineWidth = 2
-    ctx.strokeRect(24, 23, 976, 355)
-    ctx.fillStyle = category.accent
-    ctx.textAlign = 'left'
-    ctx.font = '600 16px system-ui'
-    ctx.fillText(state.mode === 'official' ? 'RESENHA AWARDS 2026   /   OFICIAL' : 'RESENHA AWARDS 2026   /   ENSAIO', 51, 58)
-    ctx.textAlign = 'right'
-    ctx.fillText(String(state.category + 1).padStart(2, '0') + ' / ' + awardCategories.length, 975, 58)
-    ctx.textAlign = 'left'
+    ctx.save()
+    ctx.textBaseline = 'middle'
+
+    const artwork = nominee ? this.portrait(ctx, nominee, reduced ? 0 : time, Boolean(state.pausedAt) || reduced) : false
+    if (!nominee) this.stopVideo()
+    const x = artwork ? 453 : w / 2
+    const width = artwork ? 509 : 872
+    ctx.textAlign = artwork ? 'left' : 'center'
+
     if (nominee) {
-      const animate = !reduced && state.phase === 'nominees'
-      ctx.save()
-      if (animate) {
-        const t = Math.min(1, time / 340)
-        ctx.translate(16 * (1 - t) ** 2, 0)
-        ctx.globalAlpha = .42 + .58 * t
-      }
-      this.portrait(ctx, nominee, reduced ? 0 : time, Boolean(state.pausedAt) || reduced)
-      ctx.strokeStyle = category.accent + '9a'
-      ctx.strokeRect(53, 80, 329, 252)
-      ctx.fillStyle = category.accent
-      ctx.font = '600 20px system-ui'
-      const phaseTitle = state.mode === 'official' && state.phase === 'reveal' ? 'Revelação oficial' : phaseLabels[state.phase]
-      ctx.fillText(state.winner ? phaseTitle : ('FINALISTA ' + (nominee.entry + 1) + ' / ' + category.nominees.length), 415, 122)
-      ctx.fillStyle = '#fff1d4'
-      fit(ctx, nominee.name, 540, 58)
-      ctx.fillText(nominee.name, 415, 198, 540)
-      ctx.font = '600 24px system-ui'
-      ctx.fillText(category.name, 415, 244, 540)
-      if (state.winner) {
-        ctx.fillStyle = category.accent
-        ctx.font = '500 17px system-ui'
-        ctx.fillText(state.phase === 'speech' ? 'Obrigado por fazer parte da resenha'
-          : state.mode === 'official' ? 'Resultado da votação final' : 'Vencedor fictício do ensaio', 415, 288)
-      }
-      ctx.restore()
+      ctx.fillStyle = '#f3cc92'
+      title(ctx, category.name, x, 77, width, 56, 31)
+      ctx.fillStyle = '#fff8ed'
+      title(ctx, nominee.name, x, 204, width, 185, artwork ? 74 : 88)
     } else {
-      this.stopVideo()
-      ctx.textAlign = 'center'
-      ctx.font = '600 21px system-ui'
-      ctx.fillText(state.phase === 'suspense' ? 'O PRÓXIMO PRÊMIO VAI PARA…' : 'APRESENTAÇÃO DA CATEGORIA', 512, 140)
-      ctx.fillStyle = '#fff1d4'
-      fit(ctx, category.name, 882, 66)
-      ctx.fillText(category.name, 512, 215, 882)
-      ctx.font = '500 22px system-ui'
-      ctx.fillText(category.description, 512, 269)
+      ctx.fillStyle = '#fff8ed'
+      title(ctx, category.name, x, 198, width, 170, 92)
     }
+
+    const status = nominee
+      ? state.winner
+        ? state.phase === 'reveal' ? 'Vencedor' : phaseLabels[state.phase]
+        : 'Finalista ' + (nominee.entry + 1) + ' de ' + category.nominees.length
+      : state.phase === 'suspense' ? 'O próximo prêmio vai para…' : 'A seguir'
+    ctx.fillStyle = '#ccd5e6'
+    title(ctx, status + (state.mode === 'official' ? '' : ' · Ensaio'), x, 334, width, 63, 28)
+    ctx.restore()
     return true
   }
   dispose() {

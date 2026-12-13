@@ -40,7 +40,11 @@ export function Monitor({ slide, track, startedAt, copy, ceremony, look = 'bronz
       }
       sources.ensure(setting.slide)
       const age = Math.max(0, (setting.ceremony?.pausedAt ?? now) - (preview ? start : setting.startedAt))
-      if (!art.paint(screen, setting.ceremony, age)) paintSlide(screen, setting.slide, age / 1000, sources, node, setting.copy)
+      if (art.paint(screen, setting.ceremony, age, reduced.matches)) {
+        ctx.drawImage(center, 0, 0)
+        return
+      }
+      paintSlide(screen, setting.slide, age / 1000, sources, node, setting.copy)
       const artAge = Math.max(0, (setting.ceremony?.pausedAt ?? now) - (preview ? start : setting.lookAt ?? setting.startedAt))
       paintPanorama(ctx, setting.look, reduced.matches ? 0 : artAge / 1000)
       ctx.fillStyle = '#382e36'

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three'
-import { screen } from './configuration'
+import { CanvasTexture, LinearFilter, SRGBColorSpace, type ShaderMaterial } from 'three'
+import { screen, type Slide } from './configuration'
 import { createScreenAssets, paintSlide } from './media'
 import { roomTime } from './multiplayer/connection'
 import { showVideo } from './show/audienceMedia'
@@ -12,6 +12,7 @@ import { YouTubeSurface } from './show/YouTubeSurface'
 import { cueMap } from './show/cues.mjs'
 import { panoramaVertex, useStagePanorama } from './StagePanorama'
 
+const fullScreenSlides = new Set<Slide>(['video', 'youtube', 'gif', 'gallery', 'text'])
 const screenFragment = `
   varying vec2 materialUv;
   varying vec2 panoramaUv;
@@ -48,6 +49,7 @@ export function StageScreen() {
     return { output, next: screenCanvas(), previous: screenCanvas(), map }
   }, [])
   const uniforms = useMemo(() => ({ ...panorama, content: { value: map }, blendArt: { value: 1 } }), [map, panorama])
+  const material = useRef<ShaderMaterial>(null!)
   const art = useRef<CeremonyArt | null>(null)
   const reduced = useRef(window.matchMedia('(prefers-reduced-motion: reduce)'))
   const sources = useRef<ReturnType<typeof createScreenAssets> | null>(null)
@@ -70,13 +72,13 @@ export function StageScreen() {
     const hinted = pending?.slide ?? cueMap.get(preload ?? '')?.screen
     if (hinted) sources.current.ensure(hinted)
     const slide = program?.youtubeId ? 'youtube' : program?.slide ?? 'logo'
-    uniforms.blendArt.value = slide === 'video' || slide === 'youtube' || slide === 'gif' || slide === 'gallery' ? 0 : 1
     const at = program?.screenAt ?? -1
     const state = last.current
     const clock = roomTime()
     const ceremony = program?.youtubeId || program?.ceremonyArt === false ? null : program?.ceremony
     const age = Math.max(0, (program?.ceremony?.pausedAt ?? clock) - at)
     const card = ceremony ? ceremonyCard(ceremony, age) : null
+    material.current.uniforms.blendArt.value = card || fullScreenSlides.has(slide) ? 0 : 1
     art.current?.preload(pending?.ceremonyArt === false ? ceremony : pending?.ceremony ?? ceremony)
     const nextSlide = state.at !== at || state.key !== slide
     if (nextSlide) {
@@ -117,7 +119,7 @@ export function StageScreen() {
   return <>
     <mesh>
       <planeGeometry args={[screen.width, screen.height]} />
-      <shaderMaterial uniforms={uniforms} vertexShader={panoramaVertex} fragmentShader={screenFragment} toneMapped={false} />
+      <shaderMaterial ref={material} uniforms={uniforms} vertexShader={panoramaVertex} fragmentShader={screenFragment} toneMapped={false} />
     </mesh>
     <YouTubeSurface />
   </>
