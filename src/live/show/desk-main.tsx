@@ -34,7 +34,7 @@ const reasons: Record<string, string> = {
   CEREMONY_STATE: 'Esta ação está indisponível na fase atual da cerimônia.',
   OFFICIAL_SUSPENDED: 'Use Reabrir cerimônia oficial para voltar à sessão guardada.',
   NO_OFFICIAL_RESULT: 'A apuração oficial está indisponível ou a categoria não recebeu votos válidos.',
-  TIE_UNRESOLVED: 'Conclua o desempate ao vivo antes do TAKE.',
+  TIE_UNRESOLVED: 'Conclua o desempate ao vivo ou confirme uma escolha manual antes do TAKE.',
   TIE_OPEN: 'Encerre a votação de desempate antes de avançar.',
   BAD_CEREMONY: 'Confira a categoria, a ordem e a duração informadas.',
   BAD_CAST: 'Confira a escalação e os papéis dos integrantes.',
@@ -483,7 +483,7 @@ function Desk() {
           {(message && !liveAction || pending || !livePreview && (rehearsal?.pausedAt || blockedReveal || prepared)) &&
             <p role="status">{(!liveAction && message) || (pending ? `Entrada agendada · ${timeLabel(pending.startsAt)}`
               : rehearsal?.pausedAt ? 'Cerimônia pausada. Use Retomar cerimônia para liberar o TAKE.'
-              : blockedReveal ? 'Conclua o desempate ao vivo ou pule a categoria se ela não recebeu votos.'
+              : blockedReveal ? 'Conclua o desempate ao vivo, confirme uma escolha manual ou pule a categoria se ela não recebeu votos.'
               : 'Fase preparada. Use TAKE para transmitir.')}</p>}
         </section>
         {(!rehearsal || defaultPhaseDraft) && <details className="desk-card desk-disclosure">

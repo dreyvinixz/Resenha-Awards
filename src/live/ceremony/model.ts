@@ -15,7 +15,7 @@ export interface Ceremony {
   collective: { at: number; until: number } | null
 }
 export interface Cast { nominee: number | null; actorId: string | null }
-export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; selectable?: Phase[]; cast: Cast; eligible?: number[]; tie?: { open: boolean; total: number; resolved: boolean; votes: { nominee: number; votes: number }[] } | null }
+export interface CeremonyPreview { next: Phase | null; nextCategory: number | null; selectable?: Phase[]; cast: Cast; eligible?: number[]; manualCandidates?: number[]; tie?: { open: boolean; total: number; resolved: boolean; votes: { nominee: number; votes: number }[] } | null }
 export type CeremonyCommand =
  | { op: 'start'; mode?: 'rehearsal' | 'official' }
  | { op: 'finish' | 'advance' | 'repeat' | 'pause' | 'resume' | 'pickup' | 'transfer' | 'bypass' | 'applause' | 'openpoll' | 'closepoll' | 'exitofficial' | 'restoreofficial' }
@@ -23,6 +23,7 @@ export type CeremonyCommand =
  | { op: 'skip'; category: number }
  | { op: 'phase'; phase: Phase }
  | { op: 'cast'; category: number; nominee: number; actorId: string | null }
+ | { op: 'manualtie'; nominee: number }
  | { op: 'presenter'; slot: number; actorId: string | null }
  | { op: 'cards'; card: number; ms: number; order?: number[] }
  | { op: 'gesture'; actorId: string | null; clip: 'Speaking' | 'Photo' }

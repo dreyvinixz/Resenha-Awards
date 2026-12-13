@@ -350,7 +350,7 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
   function ceremonyCommand(actor, request) {
     if (pending && request.op !== 'pause') return reject(actor, 'cerimônia', 'BUSY')
     const now = clock()
-    const at = ['pause', 'resume', 'cast', 'openpoll', 'closepoll'].includes(request.op) ? now : now + lead
+    const at = ['pause', 'resume', 'cast', 'openpoll', 'closepoll', 'manualtie'].includes(request.op) ? now : now + lead
     const scene = request.scene
     if (scene !== undefined) {
       const phase = request.op === 'advance' ? previewPhase(program.ceremony) : request.op === 'phase' ? request.phase : null
@@ -389,7 +389,8 @@ export function createShowControl({ onProgram, onScheduled, onDesk, startupYouTu
       return reject(actor, 'Iniciar cerimônia oficial', 'OFFICIAL_SUSPENDED')
     }
     const outcome = ceremony.command(program.ceremony, request, at, actorById)
-    const label = 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
+    const label = request.op === 'manualtie' ? 'Desempate manual'
+      : 'Cerimônia · ' + (typeof request.op === 'string' && /^[a-z]+$/.test(request.op) ? request.op.slice(0, 18) : 'comando')
     if (typeof outcome === 'string') return reject(actor, label, outcome)
     if (outcome.deskOnly) return deskUpdate(actor, label)
     clearTimeout(tasks)

@@ -85,7 +85,13 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
     const selection = castFor(state).get(state.category)?.nominee
     if (state.mode !== 'official') return selection ?? state.category % awardCategories[state.category].nominees.length
     const eligible = leaders(state)
-    return eligible.length === 1 ? eligible[0] : rounds.get(state.category)?.winner ?? null
+    return eligible.length === 1 ? eligible[0] : rounds.get(state.category)?.winner ?? selection ?? null
+  }
+
+  function manualCandidates(state) {
+    if (!canAct(state) || state.mode !== 'official' || state.phase !== 'suspense' || state.poll
+      || leaders(state).length < 2 || selectedNominee(state) !== null) return []
+    return rounds.get(state.category)?.next ?? leaders(state)
   }
 
   function command(state, req, at, lookup) {
@@ -145,7 +151,7 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       case 'openpoll': {
         if (state.mode !== 'official' || state.phase !== 'suspense' || leaders(state).length < 2 || state.poll) return 'BAD_CEREMONY'
         const last = rounds.get(state.category)
-        if (last?.winner != null) return 'BAD_CEREMONY'
+        if (selectedNominee(state) !== null) return 'BAD_CEREMONY'
         const poll = { id: randomUUID(), nominees: last?.next ?? leaders(state), at }
         rounds.set(state.category, { poll, ballots: new Map(), winner: null, next: null })
         return { state: { ...state, poll } }
@@ -159,6 +165,12 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         round.winner = high > 0 && leading.length === 1 ? leading[0] : null
         round.next = round.winner === null ? leading : null
         return { state: { ...state, poll: null } }
+      }
+      case 'manualtie': {
+        if (state.poll) return 'TIE_OPEN'
+        if (!manualCandidates(state).includes(req.nominee)) return 'BAD_CAST'
+        castFor(state).set(state.category, { nominee: req.nominee, actorId: null })
+        return { deskOnly: true }
       }
       case 'cast': {
         if (!validCategory(req.category) || !Number.isInteger(req.nominee) || !awardCategories[req.category].nominees[req.nominee]
@@ -263,8 +275,9 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
       : phases
     return { next, nextCategory: nextCategory(state), selectable,
       eligible: state.mode === 'official' ? leaders(state) : undefined,
+      manualCandidates: manualCandidates(state),
       tie: round ? { open: Boolean(state.poll), votes: pollCounts(round), total: round.ballots.size,
-        resolved: round.winner !== null } : null,
+        resolved: selectedNominee(state) !== null } : null,
       cast: { nominee: selectedNominee(state), actorId: castFor(state).get(state.category)?.actorId ?? null } }
   }
   return { command, respond, desk, vote, voted }

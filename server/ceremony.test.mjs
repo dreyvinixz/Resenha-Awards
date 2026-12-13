@@ -324,7 +324,7 @@ test('supports offline winners, skipping a category, and nonhuman awards without
   assert.equal(c.state().winner.invite, 'none')
 })
 
-test('official ties require a live vote, keep results private and run another round when needed', () => {
+test('official live tiebreaks keep results private and run another round when needed', () => {
   assert.equal(suite().post('start', { mode: 'official' }), 'NO_OFFICIAL_RESULT')
   const c = suite(0, [[1, 2, 3], []])
   assert.equal(c.post('start', { mode: 'official' }, c.winner), 'FORBIDDEN')
@@ -338,6 +338,7 @@ test('official ties require a live vote, keep results private and run another ro
   const first = c.state().poll
   assert.deepEqual(first.nominees, [1, 2, 3])
   assert.equal(c.post('advance'), 'TIE_OPEN')
+  assert.equal(c.post('manualtie', { nominee: 2 }), 'TIE_OPEN')
   assert.equal(c.post('phase', { phase: 'nominees' }), 'TIE_OPEN')
   assert.deepEqual(c.show.desk().ceremony.selectable, ['reveal'])
   assert.equal(c.post('skip', { category: 1 }), 'TIE_OPEN')
@@ -352,6 +353,8 @@ test('official ties require a live vote, keep results private and run another ro
   assert.equal(c.state().winner, null)
   assert.equal(c.post('closepoll'), null)
   assert.equal(c.post('advance'), 'TIE_UNRESOLVED')
+  assert.deepEqual(c.show.desk().ceremony.manualCandidates, [1, 2])
+  assert.equal(c.post('manualtie', { nominee: 3 }), 'BAD_CAST')
   assert.equal(c.post('openpoll'), null)
   const second = c.state().poll
   assert.deepEqual(second.nominees, [1, 2])
@@ -361,6 +364,7 @@ test('official ties require a live vote, keep results private and run another ro
   assert.equal(c.post('closepoll'), null)
   assert.equal(c.state().poll, null)
   assert.equal(c.show.desk().ceremony.cast.nominee, 2)
+  assert.equal(c.post('manualtie', { nominee: 1 }), 'BAD_CAST')
   assert.equal(c.state().winner, null)
   assert.equal(c.post('cast', { category: 0, nominee: 1, actorId: null }), 'BAD_CAST')
   c.go()
@@ -368,6 +372,43 @@ test('official ties require a live vote, keep results private and run another ro
   assert.equal(c.post('skip', { category: 1 }), null)
   c.go(); c.go()
   assert.equal(c.post('advance'), 'NO_OFFICIAL_RESULT')
+})
+
+test('Director can resolve every tied category privately and proceed to the reveal', () => {
+  const ties = new Map([
+    ['Foid do Ano', ['Debora', 'Pati']],
+    ['Resenhudo do Ano', ['Andrey', 'Digo', 'Giani']],
+    ['GIFs do Ano', ['GIF 3', 'GIF 8']],
+  ])
+  const entries = awardCategories
+    .filter(category => ties.has(category.name))
+    .map(category => [category.index, category.nominees
+      .filter(nominee => ties.get(category.name).includes(nominee.name))
+      .map(nominee => nominee.entry)])
+  assert.equal(entries.length, ties.size)
+  const results = awardCategories.map((_, index) => new Map(entries).get(index) ?? [0])
+  const c = suite(0, results)
+  assert.equal(c.post('start', { mode: 'official' }), null)
+  for (let i = 0; i < 3; i++) c.go()
+  for (const [category, eligible] of entries) {
+    assert.equal(eligible.length, ties.get(awardCategories[category].name).length)
+    assert.equal(c.post('skip', { category }), null)
+    assert.equal(c.post('manualtie', { nominee: eligible[0] }), 'BAD_CAST')
+    c.go()
+    c.go()
+    const suspense = c.state()
+    assert.equal(c.post('advance'), 'TIE_UNRESOLVED')
+    assert.deepEqual(c.show.desk().ceremony.manualCandidates, eligible)
+    assert.equal(c.post('manualtie', { nominee: eligible[0] }, c.winner), 'FORBIDDEN')
+    assert.equal(c.post('manualtie', { nominee: -1 }), 'BAD_CAST')
+    assert.equal(c.post('manualtie', { nominee: eligible[0] }), null)
+    assert.equal(c.show.desk().ceremony.cast.nominee, eligible[0])
+    assert.deepEqual(c.state(), suspense)
+    assert.equal(c.post('openpoll'), 'BAD_CEREMONY')
+    assert.equal(c.post('manualtie', { nominee: eligible[1] }), 'BAD_CAST')
+    c.go()
+    assert.equal(c.state().winner.nominee, eligible[0])
+  }
 })
 
 test('Socket.IO reveals a seeded official ballot only after TAKE and restores Program on reconnect', async t => {

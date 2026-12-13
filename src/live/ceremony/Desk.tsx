@@ -15,6 +15,7 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, of
   const [skip, setSkip] = useState(0)
   const [castName, setCastName] = useState<number | null>(null)
   const [castActor, setCastActor] = useState('')
+  const [manualNominee, setManualNominee] = useState<number | null>(null)
   const [card, setCard] = useState(0)
   const [cardSeconds, setCardSeconds] = useState(4.2)
   const [cardOrder, setCardOrder] = useState<number[]>([])
@@ -22,6 +23,9 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, of
     setCastName(plan?.cast.nominee ?? null)
     setCastActor(plan?.cast.actorId ?? '')
   }, [state?.category, plan?.cast.nominee, plan?.cast.actorId])
+  useEffect(() => {
+    setManualNominee(null)
+  }, [state?.id, state?.category, state?.phase, state?.poll?.id])
   useEffect(() => {
     setCard(state?.card ?? 0)
     setCardSeconds((state?.cardMs ?? 4200) / 1000)
@@ -50,6 +54,9 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, of
   const nominee = state.winner ? category.nominees[state.winner.nominee] : null
   const tie = plan?.tie
   const needsTie = official && shortlist.length > 1
+  const tieResolved = needsTie && plan?.cast.nominee != null
+  const manualOptions = shortlist.filter(item => plan?.manualCandidates?.includes(item.entry))
+  const manualChoice = manualOptions.some(item => item.entry === manualNominee) ? manualNominee : null
   const castOpen = ['category','nominees','suspense'].includes(state.phase)
   const presenterPool = people.filter(person => person.role === 'Presenter' && person.connected)
   const announce = ['reveal','invitation','trophy','speech'].includes(state.phase)
@@ -95,13 +102,25 @@ export function RehearsalDesk({ state, plan, people, busy, officialAvailable, of
     </div>
     {castOpen && official && shortlist.length === 0 && <p>Categoria sem votos válidos. Salte para outra categoria.</p>}
     {needsTie && state.phase === 'suspense' && <div className="desk-group" aria-label="Desempate ao vivo">
-      <button type="button" disabled={buttonsDisabled || Boolean(tie?.resolved)}
+      <button type="button" disabled={buttonsDisabled || tieResolved}
         onClick={() => action({ op: tie?.open ? 'closepoll' : 'openpoll' })}>
-        {tie?.open ? 'Encerrar desempate' : tie?.resolved ? 'Desempate concluído' : tie ? 'Abrir nova rodada' : 'Abrir desempate'}
+        {tie?.open ? 'Encerrar desempate' : tieResolved ? 'Desempate concluído' : tie ? 'Abrir nova rodada' : 'Abrir desempate'}
       </button>
       {tie && <span role="status">{tie.total} {tie.total === 1 ? 'voto' : 'votos'}
         {tie.votes.map(({ nominee, votes }) => ` · ${category.nominees[nominee].name} ${votes}`).join('')}
-        {!tie.open && !tie.resolved && ' · Faça uma nova rodada.'}</span>}
+        {!tie.open && !tieResolved && ' · Abra outra rodada ou escolha manualmente.'}</span>}
+    </div>}
+    {manualOptions.length > 0 && <div className="desk-group">
+      <label>Escolher vencedor do empate
+        <select value={manualChoice ?? ''} disabled={buttonsDisabled}
+          onChange={event => setManualNominee(event.target.value === '' ? null : Number(event.target.value))}>
+          <option value="">Selecione um finalista</option>
+          {manualOptions.map(item => <option key={item.entry} value={item.entry}>{item.name}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={buttonsDisabled || manualChoice === null} onClick={() => {
+        if (manualChoice !== null) action({ op: 'manualtie', nominee: manualChoice })
+      }}>Confirmar desempate manual</button>
     </div>}
     {castOpen && shortlist.length > 0 && (!official || plan?.cast.nominee != null) && <div className="desk-group">
       <label>{!official ? 'Vencedor fictício' : 'Vencedor apurado'}
