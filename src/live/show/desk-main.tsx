@@ -248,11 +248,12 @@ function Desk() {
   const onAirEffects = program?.effects.filter(effect => effect.at <= now && now < effect.until) ?? []
   const upcoming = desk?.ceremony?.next
   const official = rehearsal?.mode === 'official'
-  const previewPhase = !official && prepared ? prepared : upcoming
+  const selectable = desk?.ceremony?.selectable ?? (official ? (upcoming ? [upcoming] : []) : phases)
+  const previewPhase = prepared && selectable.includes(prepared) ? prepared : upcoming
   const plannedNominee = desk?.ceremony?.cast.nominee
-  const blockedReveal = Boolean(official && upcoming === 'reveal' && plannedNominee == null)
+  const blockedReveal = Boolean(official && previewPhase === 'reveal' && plannedNominee == null)
   const phaseTitle = (phase: (typeof phases)[number]) => official && phase === 'reveal' ? 'Revelação oficial' : phaseLabels[phase]
-  const previewCategory = prepared === null && rehearsal?.phase === 'intermission'
+  const previewCategory = previewPhase === upcoming && rehearsal?.phase === 'intermission'
     ? desk?.ceremony?.nextCategory ?? rehearsal.category : rehearsal?.category
   const showWinner = previewPhase && ['reveal', 'invitation', 'trophy', 'speech', 'return'].includes(previewPhase)
   const previewNominee = plannedNominee ?? (!official && previewCategory !== undefined
@@ -369,8 +370,8 @@ function Desk() {
     if (livePreview && liveId) {
       if (await send({ action: 'youtube', youtubeId: liveId })) setLivePreview(false)
     } else if (rehearsal) {
-      const command = prepared && !official && prepared !== upcoming
-        ? { op: 'phase', phase: prepared } as const : { op: 'advance' } as const
+      const command = previewPhase && previewPhase !== upcoming
+        ? { op: 'phase', phase: previewPhase } as const : { op: 'advance' } as const
       const scene = previewPhase && edit ? { phase: previewPhase, ...edit } : undefined
       if (await send({ action: 'ceremony', ...command, scene })) {
         setPrepared(null)
@@ -410,12 +411,13 @@ function Desk() {
           <input type="checkbox" checked={Boolean(desk?.auto)} disabled={busy} onChange={event => void send({ action: 'auto', enabled: event.target.checked })} />
           Execução sequencial
         </label>}
-        {rehearsal && <p>{official ? 'Use TAKE para transmitir a próxima fase.' : 'Selecione uma fase para preparar na prévia.'}</p>}
+        {rehearsal && <p>{official ? 'Selecione uma fase disponível para preparar na prévia.' : 'Selecione uma fase para preparar na prévia.'}</p>}
         {rehearsal ? <ol>{phases.map(phase => <li key={phase} data-on-air={rehearsal.phase === phase}
           className={phase === previewPhase && !livePreview ? 'desk-selected' : ''}>
-          {official ? <span>{phaseTitle(phase)}</span>
-            : <button type="button" className="desk-cue" aria-pressed={phase === previewPhase && !livePreview}
-              onClick={() => { setLivePreview(false); setPrepared(phase === upcoming ? null : phase) }}>{phaseTitle(phase)}</button>}
+          <button type="button" className="desk-cue" aria-pressed={phase === previewPhase && !livePreview}
+            disabled={!selectable.includes(phase)}
+            title={selectable.includes(phase) ? undefined : 'Disponível na sequência oficial'}
+            onClick={() => { setLivePreview(false); setPrepared(phase === upcoming ? null : phase) }}>{phaseTitle(phase)}</button>
         </li>)}</ol> : <ol>
           {(desk?.queue ?? showCues.map(item => item.id)).map((id, index, list) => <li key={id}
             className={id === selection ? 'desk-selected' : ''} data-on-air={program?.scene.id === id}>

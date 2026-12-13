@@ -165,7 +165,7 @@ test('the director can leave a rehearsal or switch to official without reaching 
   assert.equal(c.post('finish'), 'CEREMONY_STATE')
 })
 
-test('direct phase selection is rehearsal-only and leaves official sequencing intact', () => {
+test('direct phase selection in official mode is limited to preparation', () => {
   const demo = suite()
   assert.equal(demo.post('start'), null)
   assert.equal(demo.post('phase', { phase: 'unknown' }), 'BAD_CEREMONY')
@@ -189,8 +189,16 @@ test('direct phase selection is rehearsal-only and leaves official sequencing in
   assert.equal(official.post('start', { mode: 'official' }), null)
   assert.equal(official.post('phase', { phase: 'reveal' }), 'BAD_CEREMONY')
   assert.equal(official.state().phase, 'reception')
+  assert.equal(official.post('phase', { phase: 'nominees' }), null)
+  assert.equal(official.state().phase, 'nominees')
+  assert.equal(official.state().winner, null)
+  assert.ok(official.show.desk().ceremony.selectable.includes('entrance'))
+  assert.equal(official.post('phase', { phase: 'suspense' }), null)
+  assert.equal(official.post('phase', { phase: 'trophy' }), 'BAD_CEREMONY')
   official.go()
-  assert.equal(official.state().phase, 'opening')
+  assert.equal(official.state().phase, 'reveal')
+  assert.equal(official.post('phase', { phase: 'opening' }), 'BAD_CEREMONY')
+  assert.deepEqual(official.show.desk().ceremony.selectable, ['invitation'])
 })
 
 test('private casting, stage rights, pause and restart protect the reveal and category flow', () => {
@@ -294,6 +302,8 @@ test('official ties require a live vote, keep results private and run another ro
   const first = c.state().poll
   assert.deepEqual(first.nominees, [1, 2, 3])
   assert.equal(c.post('advance'), 'TIE_OPEN')
+  assert.equal(c.post('phase', { phase: 'nominees' }), 'TIE_OPEN')
+  assert.deepEqual(c.show.desk().ceremony.selectable, ['reveal'])
   assert.equal(c.post('skip', { category: 1 }), 'TIE_OPEN')
   assert.equal(c.show.voteTie(null, { id: first.id, nominee: 2 }), 'DISCORD_REQUIRED')
   assert.equal(c.show.voteTie('a', { id: first.id, nominee: 0 }), 'BAD_CEREMONY')

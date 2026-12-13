@@ -5,6 +5,7 @@ import { marks } from '../src/live/show/catalog.mjs'
 
 const safeRepeat = new Set(['reception', 'opening', 'entrance', 'category', 'nominees', 'suspense', 'intermission', 'closing'])
 const shown = new Set(['reveal', 'invitation', 'trophy', 'speech', 'return'])
+const preparation = phases.slice(0, phases.indexOf('suspense') + 1)
 const activeInvite = new Set(['reveal', 'invitation', 'trophy'])
 const human = index => awardCategories[index]?.kind === 'people'
 const connected = actor => Boolean(actor?.socket)
@@ -117,7 +118,11 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
         return enter(state, phase, at, lookup)
       }
       case 'phase': {
-        if (state.mode !== 'rehearsal' || !phases.includes(req.phase)) return 'BAD_CEREMONY'
+        if (!phases.includes(req.phase)) return 'BAD_CEREMONY'
+        if (state.poll) return 'TIE_OPEN'
+        if (state.mode === 'official' && (!preparation.includes(state.phase) || !preparation.includes(req.phase))) {
+          return 'BAD_CEREMONY'
+        }
         const reset = { ...state, phase: req.phase, winner: null, trophy: holder('stage', null, at),
           gesture: null, collective: null }
         if (shown.has(req.phase) && req.phase !== 'reveal') {
@@ -249,11 +254,16 @@ export function newCeremony(officialResults = null, presenterCast = () => [null,
 
   function desk(state) {
     const round = state && rounds.get(state.category)
-    return state ? { next: previewPhase(state), nextCategory: nextCategory(state),
+    if (!state) return null
+    const next = previewPhase(state)
+    const selectable = state.mode === 'official'
+      ? [...(!state.poll && preparation.includes(state.phase) ? preparation : []), ...(next ? [next] : [])]
+      : phases
+    return { next, nextCategory: nextCategory(state), selectable,
       eligible: state.mode === 'official' ? leaders(state) : undefined,
       tie: round ? { open: Boolean(state.poll), votes: pollCounts(round), total: round.ballots.size,
         resolved: round.winner !== null } : null,
-      cast: { nominee: selectedNominee(state), actorId: cast.get(state.category)?.actorId ?? null } } : null
+      cast: { nominee: selectedNominee(state), actorId: cast.get(state.category)?.actorId ?? null } }
   }
   return { command, respond, desk, vote, voted }
 }
